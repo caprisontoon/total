@@ -127,7 +127,7 @@ export default function ViewerShell({
                 <div className="relative group">
                   <button className="flex items-center gap-2 hover:bg-slate-100 dark:hover:bg-slate-800 p-1.5 rounded-lg transition-colors">
                     <div className="w-8 h-8 bg-gradient-to-br from-blue-500 to-purple-500 rounded-full shrink-0" />
-                    <span className="text-sm font-medium hidden sm:block">크리에이터 님</span>
+                    <span className="text-sm font-medium hidden sm:block whitespace-nowrap">크리에이터 님</span>
                     <ChevronDown size={14} className="text-slate-400 hidden sm:block" />
                   </button>
                   <div className="absolute right-0 top-full mt-2 w-48 bg-white dark:bg-slate-800 rounded-xl shadow-xl border border-slate-200 dark:border-slate-700 opacity-0 invisible group-hover:opacity-100 group-hover:visible group-has-[:focus-visible]:opacity-100 group-has-[:focus-visible]:visible transition-all duration-200 z-50 p-2">

@@ -14,6 +14,12 @@ test.describe('관리자 페이지 공통', () => {
     });
   }
 
+  test('없는 menu 값으로 들어오면 주소도 ?menu=live로 바뀌어야 한다', async ({ page }) => {
+    await page.goto('/admin?menu=xxx');
+    await expect(page.getByRole('heading', { level: 1, name: '라이브 모니터링' })).toBeVisible();
+    await expect(page).toHaveURL(/[?&]menu=live$/);
+  });
+
   test('같은 토스트를 빠르게 두 번 띄우면 두 번째 기준으로 3.2초 동안 보여야 한다', async ({ page }) => {
     // 가짜 시계로 시간을 정확히 흘려서 부하에 따라 결과가 바뀌지 않게 한다
     await page.clock.install();

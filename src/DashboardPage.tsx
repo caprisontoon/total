@@ -411,8 +411,9 @@ export default function DashboardPage() {
       {/* Main Content */}
       <main className="flex-1 flex flex-col overflow-hidden">
         {/* Header */}
+        {/* 자리가 모자라면(태블릿 너비) 제목 쪽은 그대로 두고 오른쪽 검색칸만 줄어들게 한다. 넓은 화면에서는 검색칸이 원래 폭(w-64) 그대로다. */}
         <header className="h-16 bg-white dark:bg-[#181a20] border-b border-slate-200 dark:border-slate-800 flex items-center justify-between px-4 lg:px-8 shrink-0">
-           <div className="flex items-center gap-3">
+           <div className="flex items-center gap-3 shrink-0">
              <button 
                className="lg:hidden p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg"
                onClick={() => setIsMobileMenuOpen(true)}
@@ -420,7 +421,8 @@ export default function DashboardPage() {
              >
                <Menu size={20} />
              </button>
-             <h1 className="text-lg lg:text-xl font-bold text-slate-800 dark:text-white">{activePage === 'manage' ? '방송 관리' : activePage === 'broadcast' ? '방송 설정' : activePage === 'analytics' ? '방송 분석' : activePage === 'chatwidget' ? '채팅 위젯' : '통합알림창'}</h1>
+             {/* 좁은 화면에서 제목이 한 글자씩 세로로 꺾이지 않게 줄바꿈을 막는다 */}
+             <h1 className="text-lg lg:text-xl font-bold text-slate-800 dark:text-white whitespace-nowrap">{activePage === 'manage' ? '방송 관리' : activePage === 'broadcast' ? '방송 설정' : activePage === 'analytics' ? '방송 분석' : activePage === 'chatwidget' ? '채팅 위젯' : '통합알림창'}</h1>
              {/* 방송 관리자 페이지 — 라이브 방송 화면(방송 관리 · 방송 설정 · 방송 분석)에서만 노출 */}
              {(activePage === 'manage' || activePage === 'broadcast' || activePage === 'analytics') && (
                <button
@@ -436,11 +438,11 @@ export default function DashboardPage() {
              )}
            </div>
            
-           <div className="flex items-center gap-2 lg:gap-4">
+           <div className="flex items-center gap-2 lg:gap-4 min-w-0">
              {/* 검색·다크모드·알림 버튼은 목업이라 동작하지 않는다. 다크모드는 스튜디오(/)에서 <html>에 붙인 'dark' 클래스를 그대로 따른다. */}
-             <div className="relative hidden md:block">
+             <div className="relative hidden md:block min-w-0">
                <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-               <input type="text" placeholder="검색" aria-label="검색" className="pl-10 pr-4 py-2 bg-slate-100 dark:bg-slate-800 rounded-full text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 w-64 transition-all" />
+               <input type="text" placeholder="검색" aria-label="검색" className="pl-10 pr-4 py-2 bg-slate-100 dark:bg-slate-800 rounded-full text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 w-64 max-w-full transition-all" />
              </div>
              <div className="flex items-center gap-1 lg:gap-2 md:border-l border-slate-200 dark:border-slate-700 md:pl-4">
                <button className="hidden sm:block p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full" aria-label="다크 모드">
@@ -455,7 +457,7 @@ export default function DashboardPage() {
                    className="flex items-center gap-2 hover:bg-slate-100 dark:hover:bg-slate-800 p-1.5 rounded-lg transition-colors ml-1 lg:ml-2"
                  >
                    <div className="w-8 h-8 bg-gradient-to-br from-blue-500 to-purple-500 rounded-full shrink-0"></div>
-                   <span className="text-sm font-medium hidden sm:block">크리에이터 님</span>
+                   <span className="text-sm font-medium hidden sm:block whitespace-nowrap">크리에이터 님</span>
                    <ChevronDown size={14} className="text-slate-400 hidden sm:block" />
                  </button>
                  

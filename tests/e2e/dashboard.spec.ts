@@ -140,3 +140,16 @@ test('아이콘만 있는 버튼과 이미지에는 화면 낭독용 이름이 �
   await expect(page.getByRole('button', { name: '닫기', exact: true })).toHaveCount(1);
   await expect(page.getByRole('button', { name: '그룹 삭제' })).toHaveCount(4);
 });
+
+test('태블릿 너비(1024)에서도 방송 화면 제목이 한 줄로 보이고 관리자 버튼이 검색칸에 가리지 않아야 한다', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 800 });
+  for (const [path, title] of [['/broadcast-manage', '방송 관리'], ['/broadcast-settings', '방송 설정'], ['/broadcast-analytics', '방송 분석']]) {
+    await page.goto(path);
+    const h1 = page.getByRole('heading', { level: 1, name: title });
+    const box = (await h1.boundingBox())!;
+    expect(box.height).toBeLessThan(40); // 한 글자씩 세로로 꺾이면 몇 배로 높아진다
+    const btn = (await page.getByRole('button', { name: /방송 관리자 페이지/ }).boundingBox())!;
+    const search = (await page.getByRole('textbox', { name: '검색', exact: true }).boundingBox())!;
+    expect(btn.x + btn.width).toBeLessThanOrEqual(search.x);
+  }
+});

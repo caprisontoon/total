@@ -35,3 +35,11 @@ test('아이콘만 있는 버튼과 스위치에는 화면 낭독용 이름이 �
   await expect(page.getByRole('switch', { name: '시청모드' })).toHaveCount(1);
   await expect(page.getByRole('switch', { name: '프로필 숨기기' })).toHaveCount(1);
 });
+
+test('어두운 테마에서 헤더의 크리에이터 님 글자가 배경에 묻히지 않아야 한다', async ({ page }) => {
+  await page.goto('/creator');
+  await page.getByRole('switch', { name: '어두운 테마' }).click();
+  const color = await page.locator('header').getByText('크리에이터 님').evaluate((el) => getComputedStyle(el).color);
+  // 검정(rgb(0, 0, 0))이면 어두운 배경(#181a20)에서 거의 안 보인다
+  expect(color).not.toBe('rgb(0, 0, 0)');
+});

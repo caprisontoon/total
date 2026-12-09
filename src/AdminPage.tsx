@@ -46,6 +46,10 @@ export default function AdminPage() {
   const raw = params.get('menu') as Key | null;
   // in 연산자는 프로토타입까지 봐서 ?menu=constructor · toString 같은 값이 통과해 화면이 깨졌다 → 자기 키만 인정한다
   const active: Key = raw && Object.hasOwn(SCREENS, raw) ? raw : 'live';
+  // 없는 menu 값(?menu=xxx)이면 화면은 라이브 모니터링인데 주소는 xxx로 남았다 → 주소도 맞춰 바꾼다 (뒤로가기 기록은 늘리지 않음)
+  useEffect(() => {
+    if (raw && !Object.hasOwn(SCREENS, raw)) setParams({ menu: 'live' }, { replace: true });
+  }, [raw, setParams]);
   const [menuKw, setMenuKw] = useState('');
   const [openStreaming, setOpenStreaming] = useState(true);
   const [toast, setToast] = useState('');
