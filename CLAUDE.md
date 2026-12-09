@@ -25,7 +25,7 @@
 
 - React 19 + TypeScript + Vite 6, 라우팅은 `react-router-dom` (`src/App.tsx`)
 - 스타일: Tailwind CSS v4 (`@tailwindcss/vite`). 다크모드는 **`.dark` 클래스 전략**이다 (`src/index.css`의 `@custom-variant dark`). Tailwind `dark:`는 OS 다크모드(미디어쿼리)를 직접 따르지 않는다.
-  단, 스튜디오(`/`)는 `localStorage.theme` 저장값이 없으면 OS 설정을 보고 `<html>`에 `.dark`를 붙이고, 채팅 위젯 단독 화면도 OS 다크를 따른다(embed는 라이트 고정).
+  테마는 `src/theme.ts` 한 곳에서 정한다: `localStorage.theme` 저장값(없으면 OS 설정)으로 `<html>`에 `.dark`를 붙이고, 스튜디오·대시보드·크리에이터·시청 화면의 토글이 모두 이 값을 바꾼다(`useDarkMode`). 관리자는 라이트 고정(`useForceLight`). 채팅 위젯 단독 화면은 OS 다크를 따른다(embed는 라이트 고정).
 - 아이콘: `lucide-react`
 - 배포: Vercel. `vercel.json`이 모든 경로를 `/`(SPA)로 rewrite한다. 단, `public/`에 실제로 있는 정적 파일은 rewrite보다 먼저 그대로 서빙된다.
   → `public/foo.html` 파일이 있으면 `/foo.html` 경로는 React 라우트로 갈 수 없다.
@@ -75,13 +75,15 @@ npm run test:e2e  # Playwright 회귀 테스트 (tests/e2e, BASE_URL 없으면 �
   3. 사이드바 `SidebarMenuItem`에 `active` / `onClick={() => navigate('/새경로')}` 연결 (활성 표시용 파란 막대 `div`도 함께)
   4. 헤더 `<h1>` 제목 분기에 화면 이름 추가
   5. 콘텐츠 영역에 화면 컴포넌트 렌더링
-- 헤더의 다크모드·알림·검색 버튼은 목업이라 동작하지 않는다.
+- 헤더의 다크 모드 버튼은 공용 테마를 바꾼다. 알림·검색 버튼은 목업이라 동작하지 않는다.
+- 크리에이터용 화면은 1024px, 관리자·데스크톱 화면은 1280px 이상 기준이다. 더 좁으면 `src/PcOnlyNotice.tsx` 안내 띠가 뜬다 (`src/App.tsx`의 `pc1024`·`pc1280`). 시청·크리에이터 후원 페이지는 휴대폰까지 지원한다.
 
 ### 채팅 위젯 (`public/chat-widget-app.html`)
 
 - React가 아닌 **단일 정적 HTML 파일**(CSS·JS 인라인, 약 2,100줄)이다. 사용자가 직접 만들어 올린 파일이므로 구조를 유지하면서 수정한다.
 - 대시보드 안에서는 iframe(`?embed=1`)으로 열린다. embed 모드에서는 자체 상단바를 숨기고 라이트 테마로 고정한다 (`<head>`의 embed 스크립트, `.embed` CSS).
   자체 상단바의 '설정 초기화' 버튼과 연결 상태 표시는 단독으로 열었을 때(`/chat-widget-app.html`)만 보인다.
+  '설정 초기화'는 '고급 설정' 카드 안(`#resetBtnIn`)에도 있어 대시보드 안에서도 쓸 수 있다. 커스텀 CSS는 위젯 화면(`#scope`·`#rcScope`) 안에만 적용된다(`scopedCustomCss`).
 - 설정 값은 `localStorage`에 저장된다. 화면 확인 시 이전 설정이 남아 있을 수 있다.
 - 한 파일이므로 이 파일에 대한 여러 수정은 병렬로 나누지 말고 한 작업에서 순서대로 처리한다.
 - 원본(디자인 소스)은 클로드 코워크의 아티팩트다: https://claude.ai/artifact/VyJ4Ght27Kv5RjRQfP2MVY
@@ -119,6 +121,7 @@ npm run test:e2e  # Playwright 회귀 테스트 (tests/e2e, BASE_URL 없으면 �
    - `<head>`의 embed 스크립트(`window.self !== window.top` / `?embed=1` → `html.embed`, `data-theme="light"`)
    - `.prev-foot` 뒤의 `.embed` CSS 블록 (상단바 숨김, `--bg:#f9fafb`, 여백·stage 높이)
    - 상단바(`.topbar`)의 '대시보드로 돌아가기' 버튼 (`<a class="btn sm" href="/dashboard">`)
+   - 커스텀 CSS 범위 처리(`CSS_SCOPE`·`scopedCustomCss`, applyScope에서 사용)와 '고급 설정' 카드의 설정 초기화 버튼(`#resetBtnIn`, `resetAll`·`bindReset`) — 결정 4-1로 저장소에서 추가, 아티팩트에는 아직 없음
    - 아티팩트 게시 시 붙는 문서 골격(`<!doctype html><html><head>...<body>` 래퍼)은 저장소 파일 형식을 따른다.
 5. 설정 키(`DEFAULTS`, `THEMES`, `data-k`)가 바뀌면 `localStorage`(`tn-chat-widget-lab-v1`)에 남은 이전 값과 충돌하지 않는지 확인한다.
    기존 저장값이 깨질 변경이면 `load()`에서 보정하거나 사용자에게 알린다.
