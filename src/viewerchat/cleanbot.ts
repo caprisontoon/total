@@ -1,10 +1,14 @@
 // 클린봇 — 프로토타입의 클라이언트 판정 파이프라인을 그대로 옮긴 것.
 // normalize → toJamo → dictScore / spamScore / 광고 패턴 → judge
 // 서버 호출 없이 클라이언트에서만 판정하며, 결과는 블라인드(개인 해제 가능)다.
+// [서버 연결] 실서버: 판정은 서버 클린봇이 하고 메시지의 blind 필드로 내려준다(금칙어 사전도 서버 관리 API).
+//   아래 LEET · DICT · ALLOW · AD_PATTERNS 사전은 지금 화면에서 거르는 흉내를 내기 위한 것이다.
 
 import type { Judgement, BlindReason } from './types';
 
 /* ── 1. normalize — 공백·특수문자 제거 + LEET 치환 ── */
+// 숫자 · 기호를 비슷하게 생긴 글자로 바꾼다 (화면 흉내용 사전).
+// 한 글자씩 치환하므로 두 글자 키 'ㅇ0'은 실제로 쓰이지 않는다 (값을 바꾸지 않으려고 남김).
 const LEET: Record<string, string> = {
   '0': 'ㅇ', '1': 'l', '3': 'e', '4': 'a', '5': 's', '7': 't', '@': 'a', '$': 's',
   '|': 'l', '!': 'i', '+': 't', 'ㅇ0': 'ㅇ',
@@ -12,7 +16,8 @@ const LEET: Record<string, string> = {
 
 export function normalize(raw: string): string {
   let s = raw.toLowerCase();
-  // 결합 문자 분리 후 발음 구별 기호 제거
+  // NFKC로 호환 문자(전각 영숫자 등)를 표준 문자로 바꾼다.
+  // 주의: 호환 자모(ㅅ·ㅋ 등)도 조합용 자모로 바뀌어 아래 정규식에서 지워진다 → 자음 · 모음만 쓴 글은 빈 문자열이 된다 (알려진 버그, 2단계에서 처리)
   s = s.normalize('NFKC');
   s = s.replace(/[\s​-‏﻿]/g, '');
   s = s.split('').map((ch) => LEET[ch] ?? ch).join('');
@@ -40,13 +45,16 @@ export function toJamo(s: string): string {
 }
 
 /* ── 3. dictScore — 금칙어 사전 + ALLOW 예외 ── */
-// 자모 단위로도 매칭하므로 '시1발', 'ㅅㅂ' 같은 변형도 걸린다.
+// 자모 단위로도 매칭해 초성 변형 우회를 잡으려는 것이다.
+// 주의: 지금은 LEET에서 '1'→'l'이 되어 '시1발'이 통과하고, 'ㅅㅂ'은 normalize에서 지워져 통과한다 (알려진 버그, 2단계에서 처리).
+// 'africa'는 테스트용으로 보이는 단어라 'africa 여행' 같은 글이 오탐된다 (값은 그대로 둠).
 const DICT = [
   '시발', '씨발', '씨빨', '시바', '개새끼', '새끼', '병신', '븅신', '지랄', '좆', '좃',
   '니미', '엠창', '창녀', '걸레년', '미친놈', '미친년', '또라이', '꺼져', '죽어라',
   '엿먹어', '개같은', '호구새끼', '등신', '찌질이', 'africa', '섹스', '야동',
 ];
 // 사전에 걸리지만 정상적으로 쓰이는 말은 예외로 둔다.
+// (ALLOW 단어가 메시지 어디에든 있으면 전체를 0점 처리한다 — '시바견 씨발'도 통과)
 const ALLOW = ['시바견', '시바이누', '새끼손가락', '새끼발가락', '개새김', '좆같이좋다'];
 
 const DICT_JAMO = DICT.map(toJamo);
@@ -65,7 +73,7 @@ export function dictScore(norm: string): number {
 
 /* ── 4. spamScore — 직전 메시지 중복 · 문자 반복 · 연속 발화 ── */
 export type SpamMemory = {
-  /** 최근 메시지 본문 (정규화) */
+  /** 최근 메시지 본문 — spamScore는 정규화된 값과 비교하지만, 호출하는 쪽(hooks.ts)이 원문을 넣고 있어 중복 판정이 거의 안 된다 (알려진 버그) */
   recent: string[];
   /** uid → 연속 발화 횟수 */
   userReg: Record<string, number>;

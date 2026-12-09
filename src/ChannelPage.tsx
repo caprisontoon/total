@@ -7,11 +7,16 @@ import {
   PictureInPicture2, Headphones,
 } from 'lucide-react';
 import ViewerShell from './ViewerShell';
-import { LIVES, getLive, formatViewers, formatElapsed, type LiveStatus } from './liveData';
+import { liveApi, type LiveStatus } from './api/live';
+import { formatViewers, formatElapsed } from './liveData';
 import LiveChat from './viewerchat/LiveChat';
 
 // 채널 페이지 (시청) — ⑦-7-4 · 7-5. 자체 플레이어 + 채팅 + 그리드 설치 안내.
 // 1단계 정책: 후원은 시청 화면 안이 아니라 기존 후원 페이지로 이동한다.
+// 채널 정보는 liveApi로 받는다. 채팅 패널(viewerchat/LiveChat)은 지금 보는 채널과 별개인 목업 채널을 보여준다.
+
+// '다른 라이브' 목록용 — 모듈이 처음 읽힐 때 한 번만 받아 둔다 (원래 모듈 상수였던 것과 같은 참조).
+const LIVES = liveApi.lives();
 
 type Quality = 'auto' | '1080p' | '720p' | '480p' | '360p';
 const QUALITIES: Quality[] = ['auto', '1080p', '720p', '480p', '360p'];
@@ -23,7 +28,7 @@ const needsGrid = (q: Quality) => q !== 'auto' && QUALITIES.indexOf(q) < GRID_FR
 export default function ChannelPage() {
   const { channelId } = useParams();
   const navigate = useNavigate();
-  const live = getLive(channelId);
+  const live = liveApi.live(channelId);
 
   if (!live) {
     return (
@@ -35,15 +40,17 @@ export default function ChannelPage() {
       </ViewerShell>
     );
   }
+  // key로 채널 id를 줘서, 다른 채널로 이동하면 Channel의 state(방송 상태 · 플레이어 · 채팅)를 모두 새로 만든다.
   return <React.Fragment key={live.id}><Channel liveId={live.id} /></React.Fragment>;
 }
 
 function Channel({ liveId }: { liveId: string }) {
   const navigate = useNavigate();
-  const live = getLive(liveId)!;
+  const live = liveApi.live(liveId)!;
   const isToon = live.platform === '투네이션';
 
   // 방송 상태 (데모용 전환 포함)
+  // [서버 연결] 실서버: 방송 상태(live/suspended/offline)는 소켓 이벤트로 받는다 — 지금은 목업 초기값 + 아래 '데모 상태 전환' 버튼 + 90초 타이머로 흉내 낸다
   const [status, setStatus] = useState<LiveStatus>(live.status);
   const [reconnectLeft, setReconnectLeft] = useState(90);
   useEffect(() => {
@@ -77,6 +84,7 @@ function Channel({ liveId }: { liveId: string }) {
   };
 
   // 그리드
+  // [서버 연결] 실서버: 그리드 에이전트 로컬 API(GET/PUT /grid/status)로 설치 여부 · 업로드 상한을 읽고 바꾼다 — 지금은 이 화면 state만 바꾼다
   const [gridInstalled, setGridInstalled] = useState(false);
   const [gridCap, setGridCap] = useState(5); // 업로드 대역폭 상한 (Mbps)
   const [gridModal, setGridModal] = useState(false);
@@ -94,6 +102,7 @@ function Channel({ liveId }: { liveId: string }) {
   const [toast, setToast] = useState<string | null>(null);
   const showToast = (t: string) => { setToast(t); setTimeout(() => setToast(null), 1800); };
 
+  // [서버 연결] 실서버: GET /me/favorites/:channelId, 누르면 POST / DELETE /me/favorites/:channelId — 지금은 모든 채널이 '즐겨찾기 중'으로 시작하고 state만 바꾼다
   const [fav, setFav] = useState(true);
   const others = LIVES.filter((l) => l.id !== live.id && l.status === 'live').slice(0, 4);
   const online = status !== 'offline';
@@ -145,7 +154,7 @@ function Channel({ liveId }: { liveId: string }) {
                   </div>
                 )}
 
-                {/* 재생 통계 (△ 8번 — 치지직에 없는 차별점) */}
+                {/* 재생 통계 (△ 8번 — 치지직에 없는 차별점) — 수신 지연 · 버퍼링 · P2P 비율은 고정값, 실서비스는 플레이어 SDK 실측값 */}
                 {statsOpen && isToon && (
                   <div className="absolute top-12 left-3 bg-black/75 text-white text-[11px] rounded-lg p-3 space-y-1 font-mono w-56">
                     <div className="flex justify-between"><span className="opacity-60">해상도</span><span>{effectiveQuality === '1080p' ? '1920×1080' : effectiveQuality === '720p' ? '1280×720' : effectiveQuality === '480p' ? '854×480' : '640×360'} · 60fps</span></div>
@@ -269,6 +278,7 @@ function Channel({ liveId }: { liveId: string }) {
                       <div className="absolute right-0 top-full mt-1.5 text-[11px] text-slate-500 whitespace-nowrap opacity-0 group-hover/don:opacity-100 transition-opacity">후원 페이지로 이동합니다</div>
                     </div>
                     <button title="공유" className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800"><Share2 size={16} /></button>
+                    {/* [서버 연결] 실서버: POST /reports (대상: 방송) — 지금은 토스트만 띄운다 */}
                     <button title="방송 신고" onClick={() => showToast('신고가 접수되었습니다. 검토 후 조치됩니다.')} className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20"><Flag size={16} /></button>
                   </div>
                 </div>

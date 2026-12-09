@@ -1,10 +1,15 @@
 // 라이브 채팅 훅 — 피드 시뮬레이션 / 자동 스크롤 / 저속모드 쿨다운.
 // 실서비스 연동 시 useChatFeed만 소켓·API로 갈아끼우면 된다.
+// 채널 목록은 liveApi.chatChannels()로 받는다 (목업: src/mock/viewerChat.ts).
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CHANNELS, findUser } from './channels';
+import { liveApi } from '../api/live';
+import { findUser } from './channels';
 import { judge, newSpamMemory, rememberSpam, type SpamMemory } from './cleanbot';
 import type { ChannelState, ChatLine, Channel } from './types';
+
+// 모듈이 처음 읽힐 때 한 번만 받아 둔다 (원래 모듈 상수였던 것과 같은 참조).
+const CHANNELS = liveApi.chatChannels();
 
 /** 리스트 상한 — 넘으면 오래된 메시지부터 잘라낸다 (프로토타입 trim) */
 const MAX_LINES = 200;
@@ -64,6 +69,7 @@ export function useChatFeed(opts: FeedOptions) {
   }, []);
 
   /** 클린봇 판정을 거쳐 메시지를 넣는다. 판정은 채널별 스팸 메모리를 사용한다. */
+  // [서버 연결] 실서버: 클린봇 판정은 서버가 하고 메시지의 blind 필드로 내려준다 — 지금은 화면(cleanbot.ts)에서 판정을 흉내 낸다
   const pushJudged = useCallback((id: string, base: Omit<Extract<ChatLine, { kind: 'msg' }>, 'kind' | 'id' | 'blind'>) => {
     const mem = memRef.current[id];
     const verdict = optsRef.current.cleanbot ? judge(base.text, base.uid, mem) : ({ verdict: 'pass' } as const);
@@ -72,7 +78,8 @@ export function useChatFeed(opts: FeedOptions) {
   }, [push]);
 
   /* 자동 메시지 (simTick) — 모든 채널이 계속 돌아 탭 전환 시에도 대화가 이어져 있다.
-     보고 있는 채널에 더 자주 넣어야 프로토타입처럼 대화가 살아 있게 보인다. */
+     보고 있는 채널에 더 자주 넣어야 프로토타입처럼 대화가 살아 있게 보인다.
+     [서버 연결] 실서버: 채팅 WebSocket의 message / join / subscribe 이벤트 — 지금은 1.1초마다 문장 풀에서 무작위로 만들어 넣는다 */
   useEffect(() => {
     const t = setInterval(() => {
       const active = CHANNELS.find((c) => c.id === chIdRef.current) ?? CHANNELS[0];
@@ -100,7 +107,9 @@ export function useChatFeed(opts: FeedOptions) {
     return () => clearInterval(t);
   }, [push]);
 
-  /* 시청자수 증감 (bumpViewers) */
+  /* 시청자수 증감 (bumpViewers)
+     [서버 연결] 실서버: WebSocket viewers 이벤트 — 지금은 4초마다 모든 채널 시청자 수를 무작위로 조금씩 바꾼다
+     (Math.random() - 0.45라 평균이 + 쪽으로 치우쳐 오래 켜 두면 조금씩 늘어난다, 최소 1명) */
   useEffect(() => {
     const t = setInterval(() => {
       setStates((prev) => {

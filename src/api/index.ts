@@ -11,3 +11,4 @@
  */
 
 export { adminApi } from './admin'; // 관리자 페이지 (/admin)
+export { liveApi } from './live'; // 시청 · 채널 화면과 시청자 채팅 (/live, /live/:channelId)

@@ -1,3 +1,7 @@
+// 채팅 패널의 작은 화면 조각 모음 — 뱃지 · 본문 · 탭 · 헤더 · 토글 · 공지 · 투표 · 메시지 · 후원 카드 · 모달 셸 등.
+// 상태와 처리 로직은 LiveChat.tsx가 들고, 여기 컴포넌트는 props로 받은 값만 그린다 (공지 수정 중 상태만 NoticeBar가 직접 가진다).
+// 모달 · 토스트는 portal로 document.body에 붙인다.
+
 import React from 'react';
 import { createPortal } from 'react-dom';
 import type { Badge, ChatLine, Grade, Poll } from './types';

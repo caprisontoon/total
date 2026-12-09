@@ -5,15 +5,21 @@ import {
   SystemMessage, DonationCard, ScrollAnchor, Gate, GradeSelect, Toast,
 } from './parts';
 import { ProfileCardModal, ReportModal, BlockListModal, PollEditorModal, CashModal } from './modals';
-import { CHANNELS, GRADES, findUser } from './channels';
+import { liveApi } from '../api/live';
+import { GRADES, findUser } from './channels';
 import { useAutoScroll, useChatFeed, useSlowMode, nextId, SLOW_COOLDOWN } from './hooks';
 import { loadStickers, stickerMap } from './emotes';
-import type { ChatLine, ChatUser, Grade, Poll } from './types';
+import type { ChatUser, Grade, Poll } from './types';
 
 // 라이브 채팅 패널 — 채팅 프로토타입 이식본.
 // 바깥 aside 컨테이너(폭/테두리/높이)는 ChannelPage가 그대로 들고 있고, 이 컴포넌트는 그 안을 채운다.
 // 모달 · 토스트 · 팝아웃은 portal로 body에 붙여 aside 클리핑을 피한다.
+// 신고 · 차단 · 공지 · 투표 · 후원 · 메시지 삭제 등은 모두 이 패널 state만 바꾸는 흉내다 (각 자리의 [서버 연결] 주석 참고).
 
+// 채널 목록 — 모듈이 처음 읽힐 때 한 번만 받아 둔다 (원래 모듈 상수였던 것과 같은 참조).
+const CHANNELS = liveApi.chatChannels();
+
+// [서버 연결] 실서버: GET /me + 채널별 뱃지(GET /chat/:channelId/me) — 지금은 '김종윤 · 구독 3' 고정 프로필이다
 const ME: ChatUser = { uid: 'me', nick: '김종윤', color: '#4655e6', badge: [{ c: 'sub', l: '구독 3' }] };
 
 export default function LiveChat({ onHide }: { onHide?: () => void }) {
@@ -43,7 +49,8 @@ export default function LiveChat({ onHide }: { onHide?: () => void }) {
   const slowMode = useSlowMode(slow);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  /* 이모티콘은 무거워서 동적 로드 */
+  /* 이모티콘은 무거워서 동적 로드
+     map은 메시지 본문 치환용(emotes.ts 캐시), stickers는 피커 목록용 — 같은 stickers 모듈을 각각 읽는다 */
   const [map, setMap] = useState<Map<string, string> | null>(stickerMap());
   useEffect(() => { loadStickers().then(setMap); }, []);
   const [stickers, setStickers] = useState<{ name: string; src: string }[]>([]);
@@ -87,6 +94,7 @@ export default function LiveChat({ onHide }: { onHide?: () => void }) {
       ? `⏳ 저속모드: ${slowMode.left}초 후에 다시 보낼 수 있어요.`
       : null;
 
+  // [서버 연결] 실서버: POST /chat/:channelId/messages (소켓 전송) — 지금은 화면 클린봇 판정 후 내 목록에만 넣는다
   const send = () => {
     const text = input.trim();
     if (!text || frozen || cooling) return;
@@ -101,14 +109,18 @@ export default function LiveChat({ onHide }: { onHide?: () => void }) {
     (uid: string) => CHANNELS.flatMap((c) => c.users).find((u) => u.uid === uid)?.nick ?? uid,
     [],
   );
+  // [서버 연결] 실서버: GET / POST / DELETE /me/blocks — 지금은 이 패널의 Set에만 담아 화면에서 숨긴다
   const blockUser = (uid: string, nick: string) => {
     setBlocked((b) => new Set(b).add(uid));
     setProfile(null);
     showToast(`${nick} 님을 차단했습니다`);
   };
+  // [서버 연결] 실서버: 삭제는 DELETE /chat/:channelId/messages/:messageId, 타임아웃은 POST /chat/:channelId/timeouts — 지금은 둘 다 그 한 줄만 목록에서 뺀다
   const removeLine = (id: string) => patch(chId, (s) => ({ ...s, lines: s.lines.filter((l) => l.id !== id) }));
 
-  /* 투표 · 승부예측 */
+  /* 투표 · 승부예측
+     [서버 연결] 실서버: 시작 POST /chat/:channelId/polls, 참여 POST /polls/:pollId/vote, 종료 POST /polls/:pollId/close, 집계는 소켓으로 받음
+     — 지금은 내 1표만 로컬로 집계한다 */
   const startPoll = (mode: Poll['mode'], question: string, options: string[]) => {
     patch(chId, (s) => ({ ...s, poll: { mode, question, options: options.map((label) => ({ label, votes: 0 })), myPick: null, closed: false } }));
     setPollEditor(null);
@@ -137,7 +149,8 @@ export default function LiveChat({ onHide }: { onHide?: () => void }) {
     });
   };
 
-  /* 후원 */
+  /* 후원
+     [서버 연결] 실서버: POST /donations (금액 · 메시지) — 지금은 후원 카드를 내 목록에 넣고 토스트만 띄운다 */
   const sendDono = (amount: number, text: string) => {
     push(chId, { kind: 'dono', id: nextId(), uid: ME.uid, nick: ME.nick, color: ME.color, badge: ME.badge, amount, currency: channel.dono, text });
     setCashOpen(false);
@@ -160,6 +173,7 @@ export default function LiveChat({ onHide }: { onHide?: () => void }) {
         <Toggle label="글자 크게" on={big} onClick={() => setBig((v) => !v)} />
       </ControlBar>
 
+      {/* [서버 연결] 실서버: 공지 수정 PUT /chat/:channelId/notice, 삭제 DELETE /chat/:channelId/notice — 지금은 이 채널 state만 바꾼다 (메시지 '공지' 고정도 같음) */}
       {state.notice && (
         <NoticeBar notice={state.notice} canEdit={mod}
           onSave={(v) => patch(chId, (s) => ({ ...s, notice: v }))}
@@ -260,6 +274,7 @@ export default function LiveChat({ onHide }: { onHide?: () => void }) {
           onBlock={() => blockUser(profile.uid, profile.nick)}
           onReport={() => { setReport({ nick: profile.nick }); setProfile(null); }} />
       )}
+      {/* [서버 연결] 실서버: POST /chat/:channelId/reports (대상 · 사유) — 지금은 토스트만 띄운다 */}
       {report && (
         <ReportModal nick={report.nick} onClose={() => setReport(null)}
           onSubmit={(reason) => { setReport(null); showToast(`${report.nick} 님을 신고했습니다 (${reason})`); }} />

@@ -8,7 +8,9 @@ import { Logo } from './Logo';
 
 // 시청자(도네이터) 측 공통 셸 — 후원 페이지(CreatorPage)와 같은 사이드바 톤을 유지한다.
 // hideChrome: 극장 모드 등에서 사이드바 · 상단 헤더를 숨기고 콘텐츠만 남긴다.
+// 사이드바의 프로필 · 지갑 숫자는 마크업에 직접 쓴 고정 텍스트이고, 메뉴 대부분(인벤토리 · 충전 등)은 동작 없는 목업이다.
 
+// 'home' · 'inventory'는 지금 active로 넘기는 화면이 없지만 메뉴 활성 표시 자리로 남겨 둔다.
 type NavKey = 'home' | 'live' | 'favorites' | 'inventory';
 
 // search/onSearch를 주면 헤더 검색창이 해당 페이지의 검색어를 제어한다 (미지정 시 기존처럼 장식용).
@@ -19,6 +21,7 @@ export default function ViewerShell({
   search?: string; onSearch?: (v: string) => void;
 }) {
   const navigate = useNavigate();
+  // 다크 테마는 이 셸의 state라 화면을 옮기면(/live ↔ /live/:id) 처음 값(라이트)으로 돌아간다.
   const [isDarkMode, setIsDarkMode] = useState(false);
 
   const navCls = (key: NavKey) =>
@@ -41,6 +44,7 @@ export default function ViewerShell({
               </button>
             </div>
 
+            {/* [서버 연결] 실서버: GET /me(등급 · 닉네임 · 소셜 ID), GET /me/wallet(캐시 · 강냉이) — 지금은 '김종윤' 고정 텍스트를 보여준다 */}
             <div className="px-4 py-2">
               <div className="flex items-center gap-3 mb-4">
                 <div className="w-10 h-10 rounded-full bg-gradient-to-br from-purple-500 to-blue-500 flex items-center justify-center text-white font-bold text-xs">LV.50</div>

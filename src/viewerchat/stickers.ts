@@ -7,6 +7,7 @@
 // 실제 자산을 받으면 아래 STICKERS 배열의 src만 base64 data URI로 갈아끼우면 된다.
 //
 // 이 모듈은 LiveChat에서 동적 import(lazy)로만 불러온다 — 초기 번들을 막지 않기 위해서다.
+// (실서버에서는 GET /emotes로 이름 · CDN 이미지 URL을 받는다. 동적 import 분리를 지키려고 src/mock으로 옮기지 않고 여기 둔다.)
 
 export type Sticker = { name: string; src: string };
 
@@ -41,5 +42,3 @@ function draw(name: string): string {
 }
 
 export const STICKERS: Sticker[] = NAMES.map((name) => ({ name, src: draw(name) }));
-
-export const STICKER_NAMES: readonly string[] = NAMES;

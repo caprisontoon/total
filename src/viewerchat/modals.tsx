@@ -1,4 +1,7 @@
-import React, { useState } from 'react';
+// 채팅 패널 모달 모음 — 프로필 카드 · 신고 · 차단 목록 · 투표/승부예측 만들기 · 캐시 후원.
+// 모달은 입력만 받고 결과를 콜백으로 넘긴다. 실제 처리(지금은 로컬 흉내)는 LiveChat.tsx에 있다.
+
+import { useState } from 'react';
 import { Modal, Btn, Badges } from './parts';
 import { REPORT_REASONS, BADGE_LABEL } from './channels';
 import type { ChatUser, Grade, Poll } from './types';
@@ -119,6 +122,7 @@ export function CashModal({ currency, amounts, onClose, onSend }: {
 }) {
   const [amount, setAmount] = useState(amounts[0]);
   const [text, setText] = useState('');
+  // 채널 프리셋에 50,000원을 늘 더한 뒤 중복을 빼고 작은 순으로 정렬한다
   const presets = [...amounts, 50000].filter((v, i, a) => a.indexOf(v) === i).sort((a, b) => a - b);
   return (
     <Modal title={`${currency} 후원`} onClose={onClose}

@@ -2,11 +2,17 @@ import React, { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Star, Radio, BadgeCheck, Search as SearchIcon } from 'lucide-react';
 import ViewerShell from './ViewerShell';
-import { LIVES, CATEGORIES, formatViewers, type Live, type Platform } from './liveData';
+import { liveApi, type Live, type Platform } from './api/live';
+import { formatViewers } from './liveData';
 
 // 전체 라이브 (시청 홈) — ⑦-7-3. 실제 투네이션 라이브 목록 디자인을 따른다.
 // 플랫폼 탭: [전체] [투네이션] [유튜브] [치지직] [트위치] [기타]
 // 카드를 클릭하면 채널 시청 페이지(/live/:id)로 이동한다.
+// 라이브 목록 · 카테고리는 liveApi로 받고, 플랫폼 · 카테고리 · 검색 · 정렬은 모두 화면에서 거른다.
+
+// 목록은 모듈이 처음 읽힐 때 한 번만 받아 둔다 (원래 모듈 상수였던 것과 같은 참조).
+const LIVES = liveApi.lives();
+const CATEGORIES = liveApi.categories();
 
 type PlatformTab = '전체' | Platform;
 const PLATFORM_TABS: PlatformTab[] = ['전체', '투네이션', '유튜브', '치지직', '트위치', '기타'];
@@ -30,11 +36,14 @@ export default function LivePage() {
   const [cat, setCat] = useState('전체');
   const [sort, setSort] = useState<(typeof SORTS)[number]>('시청자 높은순');
   const [query, setQuery] = useState('');
+  // [서버 연결] 실서버: GET /me/favorites — 지금은 고정된 기본 즐겨찾기 4개로 시작하고, 새로고침하면 처음 값으로 돌아간다
   const [favs, setFavs] = useState<Set<string>>(new Set(['ym', 'vocal', 'kukshi', 'jadoo']));
 
+  // [서버 연결] 실서버: POST / DELETE /me/favorites/:channelId — 지금은 이 화면 state만 바꾼다 (채널 페이지 즐겨찾기와 연동 안 됨)
   const toggleFav = (id: string) => setFavs((prev) => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
 
   const list: Live[] = useMemo(() => {
+    // 오프라인 채널은 목록에서 뺀다. 즐겨찾기 모드는 LIVES 전체에서 다시 거르므로 이 조건이 적용되지 않는다.
     let l = LIVES.filter((x) => x.status !== 'offline');
     if (favoritesOnly) l = LIVES.filter((x) => favs.has(x.id));
     if (tab !== '전체') l = l.filter((x) => x.platform === tab);
@@ -46,6 +55,7 @@ export default function LivePage() {
     return l;
   }, [tab, cat, sort, query, favoritesOnly, favs]);
 
+  // 탭 옆 숫자는 즐겨찾기 · 카테고리 · 검색과 무관하게 방송 중(오프라인 제외) 전체 기준으로 센다.
   const counts = useMemo(() => {
     const on = LIVES.filter((x) => x.status !== 'offline');
     const c: Record<string, number> = { '전체': on.length };
