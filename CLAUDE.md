@@ -61,7 +61,7 @@ npm run test:e2e  # Playwright 회귀 테스트 (tests/e2e, BASE_URL 없으면 �
 - 로고: `src/Logo.tsx`
 - **목업 데이터와 서버 연결 지점**: 목업 데이터는 `src/mock/<영역>.ts`, 화면은 그것을 직접 import하지 않고 `src/api/<영역>.ts`의 `<영역>Api` 함수로 가져온다 (목록: `src/api/index.ts`).
   쓰기·실시간 흉내 자리는 `// [서버 연결] 실서버: … — 지금은 …` 주석으로 표시한다 (`grep -rn "\[서버 연결\]" src public`). 새 목업 데이터도 같은 방식으로 추가한다.
-- 문서: `docs/개발자-안내.md`(구조·실서버 전환·테스트), `docs/기능-목록.md`(화면별 기능·사라진 기능), `docs/실기-점검표.md`(실제 기기 확인)
+- 문서: `docs/개발자-안내.md`(구조·실서버 전환·테스트), `docs/기능-목록.md`(화면별 기능·사라진 기능), `docs/실기-점검표.md`(실제 기기 확인), `docs/결정-필요-목록.md`(기획 결정 대기 항목)
 - 회귀 테스트: `tests/e2e/<영역>.spec.ts` (Playwright, `@playwright/test` 1.63.0 고정 — 작업 환경 브라우저 버전과 맞춤)
 
 ### 대시보드 셸 (`src/DashboardPage.tsx`)
