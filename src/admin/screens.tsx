@@ -1,23 +1,48 @@
+// 관리자 페이지(/admin) 화면 12개 — AdminPage가 ?menu= 값에 따라 하나를 골라 그린다.
+// 데이터는 adminApi(src/api/admin.ts)로 받고, 실행 버튼 대부분은 실제 데이터를 바꾸지 않고 토스트만 띄운다(목업).
+// 필터는 입력값(draft)을 '검색' 버튼을 눌러야 q로 복사해 표에 반영하는 방식이다.
 import React, { useMemo, useState } from 'react';
 import {
   PageHead, Card, FilterTable, SearchButton, Check, Radio as RadioOpt, inputCls, Select,
   TableTools, OutlineButton, DataTable, Td, LinkCell, Pill, Badge, Pagination, Modal, ModalBtn,
-  InfoTable, AD,
+  InfoTable, AD, fmt, dur,
 } from './ui';
 import {
-  LIVES, CHANNELS, SESSIONS, REPORTS, CHAT_LOGS, BANNED_WORDS, CATEGORIES, TAGS, INFRA,
-  GRID_INSTALLS, GRID_VERSIONS, GRID_ISSUES, POLICIES, STAT_DAILY, STAT_RANK, BANNERS,
-  CREATOR_NOTICES, AUDIT, ESCALATION, anomalies, fmt, dur,
+  adminApi,
   type LiveRow, type ChannelRow, type SessionRow, type ReportRow, type ChatLogRow, type AuditRow, type Policy,
-} from './data';
+} from '../api/admin';
+
+// 예전에 모듈 최상위 상수로 import하던 값이라, 같은 참조를 유지하도록 모듈 로드 때 한 번만 받아 둔다.
+// (useState 초기값으로 쓰는 금칙어·카테고리·배너도 같은 배열을 그대로 쓴다)
+const LIVES = adminApi.lives();
+const CHANNELS = adminApi.channels();
+const SESSIONS = adminApi.sessions();
+const REPORTS = adminApi.reports();
+const CHAT_LOGS = adminApi.chatLogs();
+const BANNED_WORDS = adminApi.bannedWords();
+const CATEGORIES = adminApi.categories();
+const TAGS = adminApi.tags();
+const INFRA = adminApi.infra();
+const GRID_INSTALLS = adminApi.gridInstalls();
+const GRID_VERSIONS = adminApi.gridVersions();
+const GRID_ISSUES = adminApi.gridIssues();
+const POLICIES = adminApi.policies();
+const STAT_DAILY = adminApi.statDaily();
+const STAT_RANK = adminApi.statRank();
+const BANNERS = adminApi.banners();
+const CREATOR_NOTICES = adminApi.creatorNotices();
+const AUDIT = adminApi.audit();
+const ESCALATION = adminApi.escalation();
+const anomalies = adminApi.anomalies;
 
 type Notify = (msg: string) => void;
-export interface ScreenProps { notify: Notify }
+interface ScreenProps { notify: Notify }
 
 const PAGE = 10;
 function usePaged<T>(rows: T[]) {
   const [page, setPage] = useState(1);
   const total = Math.max(1, Math.ceil(rows.length / PAGE));
+  // 필터로 행 수가 줄어 현재 쪽이 범위를 넘으면 마지막 쪽을 보여준다 (page state 자체는 그대로 둔다)
   const p = Math.min(page, total);
   return { rows: rows.slice((p - 1) * PAGE, p * PAGE), page: p, total, setPage };
 }
@@ -55,6 +80,10 @@ function Bars({ data, max, color = '#4a7fd4', labels }: { data: number[]; max?: 
 
 /* ══════════ ① 라이브 모니터링 ══════════ */
 export function LiveMonitor({ notify }: ScreenProps) {
+  // [서버 연결] 실서버: 목록은 GET /admin/lives 주기 갱신(문구의 '5초 주기') — 지금은 고정 목업이고 '새로고침'은 토스트만 띄운다.
+  // [서버 연결] 실서버: POST /admin/lives/{id}/terminate { reason, revokeKey } — 지금은 '강제 종료 실행'이 토스트만 띄우고 목록은 그대로다.
+  // [서버 연결] 실서버: POST /admin/channels/{cid}/stream-key/revoke — 지금은 '키 무효화'가 확인 없이 토스트만 띄운다.
+  // [서버 연결] 실서버: 상세 모달 채팅은 GET /admin/lives/{id}/chat(실시간 구독) — 지금은 채널과 무관하게 CHAT_LOGS 앞 8건, 신고 내역은 REPORTS를 채널명으로 거른 값이다.
   const [status, setStatus] = useState<Record<string, boolean>>({ 라이브: true, 준비: true, 일시중단: true });
   const [kw, setKw] = useState('');
   const [onlyAnomaly, setOnlyAnomaly] = useState(false);
@@ -65,6 +94,7 @@ export function LiveMonitor({ notify }: ScreenProps) {
   const [killReason, setKillReason] = useState('정책 위반');
   const [killKey, setKillKey] = useState(false);
 
+  // 정렬은 q가 아니라 sort를 바로 의존해서 검색 버튼 없이 즉시 바뀐다 (신고 처리 화면은 검색해야 적용 — 동작 차이는 2단계에서 정리)
   const rows: LiveRow[] = useMemo(() => {
     const f = LIVES.filter((r) => q.status[r.status])
       .filter((r) => !q.kw || r.channel.includes(q.kw) || r.title.includes(q.kw) || r.cid.includes(q.kw))
@@ -213,6 +243,9 @@ export function LiveMonitor({ notify }: ScreenProps) {
 
 /* ══════════ ② 채널 관리 ══════════ */
 export function ChannelAdmin({ notify }: ScreenProps) {
+  // [서버 연결] 실서버: POST /admin/channels/{id}/stream-key/reveal (감사 로그 기록) — 지금은 화면에서 마스킹만 풀고 토스트를 띄운다.
+  // [서버 연결] 실서버: POST /admin/channels/{id}/stream-key/reissue · /suspend { period, reason } · /unsuspend — 지금은 토스트만, 목록 상태는 그대로다.
+  // [서버 연결] 실서버: 상세 모달 제재 이력은 GET /admin/channels/{id}/sanctions — 지금은 sanctions 개수만큼 ESCALATION 단계명·가짜 날짜로 만든다. '소유 회원' 링크도 이동 없이 토스트만.
   const [kw, setKw] = useState('');
   const [field, setField] = useState('전체');
   const [st, setSt] = useState<Record<string, boolean>>({ 정상: true, 정지: true, 폐쇄: true });
@@ -342,6 +375,8 @@ export function ChannelAdmin({ notify }: ScreenProps) {
 
 /* ══════════ ③ 방송 회차 관리 ══════════ */
 export function SessionAdmin({ notify }: ScreenProps) {
+  // [서버 연결] 실서버: GET /admin/sessions/export.csv — 지금은 'CSV 내보내기'가 파일 없이 토스트만 띄운다.
+  // [서버 연결] 실서버: PATCH /admin/sessions/{id}/meta { title, thumbnail } — 지금은 '저장'·'기본 썸네일로 교체'가 토스트만, 표의 제목은 그대로다.
   const [from, setFrom] = useState('2026-09-01');
   const [to, setTo] = useState('2026-09-16');
   const [ch, setCh] = useState('');
@@ -469,6 +504,8 @@ export function SessionAdmin({ notify }: ScreenProps) {
 
 /* ══════════ ④ 신고 처리 ══════════ */
 export function ReportAdmin({ notify }: ScreenProps) {
+  // [서버 연결] 실서버: POST /admin/reports/{id}/actions { action, memo } — 지금은 '조치 실행'이 토스트만, 신고 상태는 그대로다.
+  // [서버 연결] 실서버: GET /admin/reports/{id}/evidence — 지금은 증거 링크가 토스트만 띄운다.
   const [kind, setKind] = useState('전체');
   const [state, setState] = useState<Record<string, boolean>>({ 미처리: true, 처리중: true, 완료: false });
   const [sort, setSort] = useState('우선순위');
@@ -581,6 +618,9 @@ export function ReportAdmin({ notify }: ScreenProps) {
 
 /* ══════════ ⑤ 채팅 관리 ══════════ */
 export function ChatAdmin({ notify }: ScreenProps) {
+  // [서버 연결] 실서버: DELETE /admin/chat-messages/{id} — 지금은 화면 state(deleted)만 바꾸고 메뉴를 떠나면 초기화된다.
+  // [서버 연결] 실서버: POST /admin/users/{userId}/chat-restrictions { period } — 지금은 '제한 적용'이 토스트만 띄운다.
+  // [서버 연결] 실서버: POST · DELETE /admin/banned-words — 지금은 화면 목록(words)만 바꾼다. 금칙어 등록일·스팸 반복 횟수는 화면 계산식으로 만든 가짜 값(응답 필드로 바뀔 자리).
   const [tab, setTab] = useState<'log' | 'banned' | 'spam'>('log');
   const [kw, setKw] = useState('');
   const [ch, setCh] = useState('');
@@ -699,6 +739,8 @@ function Tabs({ value, onChange, items }: { value: string; onChange: (v: string)
 
 /* ══════════ ⑥ 카테고리 · 태그 관리 ══════════ */
 export function CategoryAdmin({ notify }: ScreenProps) {
+  // [서버 연결] 실서버: POST /admin/categories, PATCH /admin/categories (순서 · 노출) — 지금은 화면 목록(cats)만 바꾸고 메뉴를 떠나면 초기화된다.
+  // [서버 연결] 실서버: PATCH /admin/tags/{name} { banned } — 지금은 '금지 등록/해제'가 토스트만, 상태는 그대로다.
   const [cats, setCats] = useState(CATEGORIES);
   const [name, setName] = useState('');
   const move = (i: number, d: -1 | 1) => {
@@ -789,6 +831,7 @@ function Distribution({ rows, color = '#4a7fd4' }: { rows: [string, number][]; c
   );
 }
 export function InfraDashboard({ notify }: ScreenProps) {
+  // [서버 연결] 실서버: GET /admin/infra/summary · /alerts 주기 갱신 — 지금은 고정 목업. '동시 시청자 추이' 막대 값은 화면에 박힌 상수(GET /admin/infra/viewers-trend 자리), '임계값 조정'은 토스트만.
   return (
     <>
       <PageHead title="인프라 대시보드" desc="원가에 직결되는 동시 방송 수 · 동시 시청자 수 · 그리드 분산 전송 비율을 중심으로 서비스 상태를 확인합니다." />
@@ -846,6 +889,7 @@ export function InfraDashboard({ notify }: ScreenProps) {
 
 /* ══════════ ⑧ 그리드 관리 ══════════ */
 export function GridAdmin({ notify }: ScreenProps) {
+  // [서버 연결] 실서버: POST /admin/grid/versions/{v}/force-update · /rollback, POST /admin/grid/exclusions — 지금은 확인 없이 토스트만 띄운다.
   return (
     <>
       <PageHead title="그리드 관리" desc="그리드 클라이언트 설치 현황과 버전 분포를 관리하고, 분산 전송 이슈가 잦은 채널을 추적합니다." />
@@ -893,6 +937,7 @@ export function GridAdmin({ notify }: ScreenProps) {
 
 /* ══════════ ⑨ 운영 정책 설정 ══════════ */
 export function PolicyAdmin({ notify }: ScreenProps) {
+  // [서버 연결] 실서버: PATCH /admin/policies (일괄) · PATCH /admin/policies/{key} — 지금은 화면 state(vals)만 바꾸고 메뉴를 떠나면 원래 값으로 돌아간다.
   const [vals, setVals] = useState<Record<string, string>>(Object.fromEntries(POLICIES.map((p) => [p.key, p.value])));
   const [draft, setDraft] = useState<Record<string, string>>(Object.fromEntries(POLICIES.map((p) => [p.key, p.value])));
   const [confirm, setConfirm] = useState<Policy | null>(null);
@@ -948,6 +993,8 @@ export function PolicyAdmin({ notify }: ScreenProps) {
 
 /* ══════════ ⑩ 통계 ══════════ */
 export function StatsAdmin({ notify }: ScreenProps) {
+  // [서버 연결] 실서버: GET /admin/stats/daily?unit= · /channel-rank?by= — 지금은 집계 단위를 바꿔도 문구만 바뀌고 데이터는 일 단위 그대로다.
+  // [서버 연결] 실서버: 서버가 만든 CSV(GET /admin/stats/export.csv) — 지금은 브라우저에서 STAT_DAILY로 직접 CSV 파일을 만들어 내려받는다(관리자 화면에서 유일하게 실제 파일이 생기는 CSV).
   const [unit, setUnit] = useState('일');
   const [rank, setRank] = useState<'viewers' | 'hours' | 'reports'>('viewers');
   const sorted = [...STAT_RANK].sort((a, b) => b[rank] - a[rank]);
@@ -1026,6 +1073,8 @@ export function StatsAdmin({ notify }: ScreenProps) {
 
 /* ══════════ ⑪ 공지 · 안내 ══════════ */
 export function NoticeAdmin({ notify }: ScreenProps) {
+  // [서버 연결] 실서버: PUT /admin/maintenance { on, message }, PATCH /admin/banners/{id} { on } — 지금은 화면 state만 바꾸고 토스트를 띄운다(안내 문구는 어디에도 쓰이지 않음).
+  // [서버 연결] 실서버: POST /admin/creator-notices { target, title, body } — 지금은 '발송'이 토스트만, 발송 이력은 늘지 않는다.
   const [banners, setBanners] = useState(BANNERS);
   const [maintenance, setMaintenance] = useState(false);
   const [maintenanceMsg, setMaintenanceMsg] = useState('서버 점검으로 신규 방송 시작이 일시 중단됩니다. (02:00~04:00)');
@@ -1094,6 +1143,7 @@ export function NoticeAdmin({ notify }: ScreenProps) {
 
 /* ══════════ ⑫ 감사 로그 ══════════ */
 export function AuditAdmin({ notify }: ScreenProps) {
+  // [서버 연결] 실서버: GET /admin/audit-logs/export.csv — 지금은 'CSV 내보내기'가 파일 없이 토스트만 띄운다.
   const [action, setAction] = useState('전체');
   const [admin, setAdmin] = useState('');
   const [from, setFrom] = useState('2026-09-01');

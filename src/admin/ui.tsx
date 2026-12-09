@@ -2,6 +2,7 @@ import React from 'react';
 
 // 투네이션 관리자페이지 UI 키트 — 기존 관리자 화면의 시각 언어를 그대로 따른다.
 // 파란 라벨 셀 필터표 · 파란 헤더 데이터표 · 컬러 액션 필 · 사각 페이지네이션.
+// 숫자·시간 표시 도우미(fmt·dur)도 화면 공용이라 여기에 둔다 (예전 admin/data.ts에서 옮김, 목업 데이터는 src/mock/admin.ts).
 
 export const AD = {
   brand: '#22356b',      // 사이드바 상단 브랜드 바
@@ -194,6 +195,10 @@ export function InfoTable({ rows }: { rows: [string, React.ReactNode][] }) {
     </table>
   );
 }
+
+/* ── 표시 도우미 (숫자 · 방송 시간 글자로 바꾸기) ── */
+export const fmt = (n: number) => n.toLocaleString('ko-KR');
+export const dur = (min: number) => (min < 60 ? `${min}분` : `${Math.floor(min / 60)}시간 ${min % 60}분`);
 
 export function Toast({ msg }: { msg: string }) {
   return <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] bg-slate-900 text-white text-[13px] px-4 py-2.5 rounded shadow-xl">{msg}</div>;

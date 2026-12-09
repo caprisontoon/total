@@ -10,6 +10,7 @@ import {
 // 투네이션 관리자페이지 — ⑨ 관리자 요구사항 정의서.
 // 기존 투네이션 관리자의 UI(네이비 사이드바 · 파란 라벨 필터표 · 파란 헤더 데이터표)를 그대로 따르고,
 // 9-2에 따라 '스트리밍' 메뉴 그룹으로 붙는 형태로 구성했다.
+// 현재 화면은 URL의 ?menu= 값으로 정해서 새로고침해도 유지된다. 화면 12개는 src/admin/screens.tsx, 공용 UI는 src/admin/ui.tsx.
 
 type Key =
   | 'live' | 'channel' | 'session' | 'report' | 'chat' | 'category'
@@ -47,6 +48,7 @@ export default function AdminPage() {
   const [menuKw, setMenuKw] = useState('');
   const [openStreaming, setOpenStreaming] = useState(true);
   const [toast, setToast] = useState('');
+  // [서버 연결] 실서버: GET /admin/me (계정 · 권한 · 세션 만료 시각) — 지금은 30분에서 화면 타이머로만 줄이고, 00:00이 되어도 아무 일도 하지 않는다.
   const [session, setSession] = useState(30 * 60); // 자동 로그아웃까지 남은 시간(초)
 
   useEffect(() => { document.title = '투네이션 관리자페이지'; }, []);
@@ -55,6 +57,7 @@ export default function AdminPage() {
     return () => clearInterval(t);
   }, []);
 
+  // 토스트는 3.2초 뒤 지우되, 그 사이 다른 문구로 바뀌었으면 새 문구는 남겨 둔다
   const notify = (msg: string) => {
     setToast(msg);
     window.setTimeout(() => setToast((cur) => (cur === msg ? '' : cur)), 3200);
@@ -130,6 +133,7 @@ export default function AdminPage() {
           </span>
           <div className="ml-auto flex items-center gap-3">
             <span className="text-[12.5px] text-slate-500">자동 로그아웃 <b className="text-slate-700">{mm}:{ss}</b></span>
+            {/* [서버 연결] 실서버: 연장 POST /admin/session/extend, 로그아웃 POST /admin/logout — 지금은 타이머 초기화 · /dashboard 이동만 한다. 프로필(caprison · 슈퍼관리자)은 GET /admin/me 자리 */}
             <button onClick={() => { setSession(30 * 60); notify('접속 시간을 30분 연장했습니다.'); }}
               className="px-2.5 py-1 text-[12px] text-slate-600 bg-white border border-slate-300 rounded-[3px] hover:bg-slate-50">연장</button>
             <button onClick={() => navigate('/dashboard')}

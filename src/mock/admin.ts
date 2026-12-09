@@ -1,5 +1,7 @@
-// 관리자 페이지 목업 데이터 — ⑨ 관리자 요구사항 정의서 기준.
+// 관리자 페이지(/admin) 목업 데이터 — ⑨ 관리자 요구사항 정의서 기준.
 // 실서비스 연동 전 프로토타입용. 결정론적으로 생성해 새로고침해도 같은 값을 보여준다.
+// 화면(src/admin/screens.tsx)은 이 파일을 직접 import하지 않고 src/api/admin.ts(adminApi)를 거친다.
+// 값은 문자열 시드 난수(rnd)로 정해지므로 시드 문자열·생성식·생성 재료(CATS·NAMES·TITLES)를 바꾸면 화면 값이 달라진다.
 
 export type LiveStatus = '라이브' | '준비' | '일시중단';
 export type ChannelStatus = '정상' | '정지' | '폐쇄';
@@ -121,8 +123,6 @@ const pick = <T,>(arr: T[], seed: string) => arr[Math.floor(rnd(seed) * arr.leng
 const range = (seed: string, min: number, max: number) => min + Math.floor(rnd(seed) * (max - min + 1));
 const pad = (n: number) => String(n).padStart(2, '0');
 
-export const TODAY = '2026-09-16';
-
 /* ── ① 라이브 모니터링 ── */
 export const LIVES: LiveRow[] = Array.from({ length: 24 }, (_, i) => {
   const s = `live${i}`;
@@ -147,6 +147,7 @@ export const LIVES: LiveRow[] = Array.from({ length: 24 }, (_, i) => {
 });
 
 /* 이상 판정 — 색만 쓰지 않고 항상 사유 라벨을 함께 노출한다 */
+// 실서버에서는 서버가 판정해 방송 목록 응답에 실어 주는 값이다 (임계값은 운영 정책값). 지금은 여기서 계산한다.
 export function anomalies(r: LiveRow): { label: string; tone: 'red' | 'amber' }[] {
   const out: { label: string; tone: 'red' | 'amber' }[] = [];
   if (r.bitrate > 8000) out.push({ label: '비트레이트 과다', tone: 'red' });
@@ -390,6 +391,3 @@ export const AUDIT: AuditRow[] = Array.from({ length: 26 }, (_, i) => {
     after: isPolicy ? '90초' : undefined,
   };
 });
-
-export const fmt = (n: number) => n.toLocaleString('ko-KR');
-export const dur = (min: number) => (min < 60 ? `${min}분` : `${Math.floor(min / 60)}시간 ${min % 60}분`);
