@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 
 // 투네이션 관리자페이지 UI 키트 — 기존 관리자 화면의 시각 언어를 그대로 따른다.
 // 파란 라벨 셀 필터표 · 파란 헤더 데이터표 · 컬러 액션 필 · 사각 페이지네이션.
@@ -67,10 +67,11 @@ export function Check({ label, checked, onChange }: { label: string; checked: bo
     </label>
   );
 }
-export function Radio({ label, checked, onChange }: { label: string; checked: boolean; onChange: () => void; key?: React.Key }) {
+// name: 같은 묶음의 라디오끼리 같은 이름을 줘야 브라우저가 한 그룹으로 본다 (방향키 이동 · 화면 낭독기 그룹 안내)
+export function Radio({ label, checked, onChange, name }: { label: string; checked: boolean; onChange: () => void; name?: string; key?: React.Key }) {
   return (
     <label className="inline-flex items-center gap-1.5 mr-5 text-[13px] text-slate-700 cursor-pointer select-none">
-      <input type="radio" checked={checked} onChange={onChange} className="w-[15px] h-[15px] accent-[#4a7fd4] cursor-pointer" />
+      <input type="radio" name={name} checked={checked} onChange={onChange} className="w-[15px] h-[15px] accent-[#4a7fd4] cursor-pointer" />
       {label}
     </label>
   );
@@ -115,8 +116,9 @@ export function DataTable({ head, children, empty }: { head: (string | { t: stri
     </div>
   );
 }
-export function Td({ children, className = '', center, colSpan }: { children?: React.ReactNode; className?: string; center?: boolean; colSpan?: number; key?: React.Key }) {
-  return <td colSpan={colSpan} style={{ border: `1px solid ${AD.tborder}` }} className={`px-2.5 py-2 text-[13px] text-slate-700 ${center ? 'text-center' : ''} ${className}`}>{children}</td>;
+// title: 글이 잘리는(truncate) 칸은 마우스를 올리면 전체 글을 볼 수 있게 넘긴다
+export function Td({ children, className = '', center, colSpan, title }: { children?: React.ReactNode; className?: string; center?: boolean; colSpan?: number; title?: string; key?: React.Key }) {
+  return <td colSpan={colSpan} title={title} style={{ border: `1px solid ${AD.tborder}` }} className={`px-2.5 py-2 text-[13px] text-slate-700 ${center ? 'text-center' : ''} ${className}`}>{children}</td>;
 }
 export function LinkCell({ children, onClick }: { children: React.ReactNode; onClick?: () => void }) {
   return <button onClick={onClick} className="underline hover:no-underline font-medium" style={{ color: AD.link }}>{children}</button>;
@@ -150,24 +152,32 @@ export function Pagination({ page, total, onChange }: { page: number; total: num
   const pages = Array.from({ length: Math.max(1, total) }, (_, i) => i + 1);
   return (
     <div className="flex items-center justify-center gap-1 mt-4">
-      <button onClick={() => onChange(Math.max(1, page - 1))} className="w-8 h-8 border border-slate-300 rounded-[3px] bg-white text-slate-500 hover:bg-slate-50 text-[13px]">‹</button>
+      <button onClick={() => onChange(Math.max(1, page - 1))} aria-label="이전 쪽" className="w-8 h-8 border border-slate-300 rounded-[3px] bg-white text-slate-500 hover:bg-slate-50 text-[13px]">‹</button>
       {pages.map((p) => (
-        <button key={p} onClick={() => onChange(p)}
+        <button key={p} onClick={() => onChange(p)} aria-current={p === page ? 'page' : undefined}
           className={`w-8 h-8 border rounded-[3px] text-[13px] ${p === page ? 'border-[#4a7fd4] text-[#4a7fd4] font-bold bg-white' : 'border-slate-300 text-slate-500 bg-white hover:bg-slate-50'}`}>{p}</button>
       ))}
-      <button onClick={() => onChange(Math.min(total, page + 1))} className="w-8 h-8 border border-slate-300 rounded-[3px] bg-white text-slate-500 hover:bg-slate-50 text-[13px]">›</button>
+      <button onClick={() => onChange(Math.min(total, page + 1))} aria-label="다음 쪽" className="w-8 h-8 border border-slate-300 rounded-[3px] bg-white text-slate-500 hover:bg-slate-50 text-[13px]">›</button>
     </div>
   );
 }
 
 /* ── 모달 ── */
 export function Modal({ title, children, onClose, footer, wide }: { title: string; children: React.ReactNode; onClose: () => void; footer?: React.ReactNode; wide?: boolean }) {
+  // Esc로 닫기. onClose는 렌더마다 새 함수라 최신 것을 ref로 들고 있고, 리스너는 열릴 때 한 번만 붙인다.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closeRef.current(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
-      <div className={`bg-white rounded-[4px] shadow-2xl w-full ${wide ? 'max-w-4xl' : 'max-w-lg'} max-h-[90vh] flex flex-col`} onClick={(e) => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" aria-label={title} className={`bg-white rounded-[4px] shadow-2xl w-full ${wide ? 'max-w-4xl' : 'max-w-lg'} max-h-[90vh] flex flex-col`} onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between px-5 py-3 text-white rounded-t-[4px]" style={{ background: AD.thead }}>
           <h3 className="text-[15px] font-bold">{title}</h3>
-          <button onClick={onClose} className="text-white/80 hover:text-white text-lg leading-none">✕</button>
+          <button onClick={onClose} aria-label="닫기" className="text-white/80 hover:text-white text-lg leading-none">✕</button>
         </div>
         <div className="p-5 overflow-y-auto">{children}</div>
         {footer && <div className="px-5 py-3 border-t border-slate-200 flex justify-end gap-2">{footer}</div>}
@@ -175,9 +185,10 @@ export function Modal({ title, children, onClose, footer, wide }: { title: strin
     </div>
   );
 }
-export function ModalBtn({ children, tone = 'gray', onClick }: { children: React.ReactNode; tone?: 'gray' | 'blue' | 'red'; onClick?: () => void }) {
+// disabled 모양은 Pill과 같다 (흐리게 · 금지 커서)
+export function ModalBtn({ children, tone = 'gray', onClick, disabled }: { children: React.ReactNode; tone?: 'gray' | 'blue' | 'red'; onClick?: () => void; disabled?: boolean }) {
   const m = { gray: 'bg-white border border-slate-300 text-slate-600 hover:bg-slate-50', blue: 'bg-[#4a7fd4] text-white hover:bg-[#3f70c0]', red: 'bg-[#e04747] text-white hover:bg-[#cf3b3b]' }[tone];
-  return <button onClick={onClick} className={`px-5 py-2 text-[13px] font-bold rounded-[3px] ${m}`}>{children}</button>;
+  return <button onClick={onClick} disabled={disabled} className={`px-5 py-2 text-[13px] font-bold rounded-[3px] disabled:opacity-40 disabled:cursor-not-allowed ${m}`}>{children}</button>;
 }
 
 /* 상세 정보 표 (모달 내부) */
@@ -201,5 +212,5 @@ export const fmt = (n: number) => n.toLocaleString('ko-KR');
 export const dur = (min: number) => (min < 60 ? `${min}분` : `${Math.floor(min / 60)}시간 ${min % 60}분`);
 
 export function Toast({ msg }: { msg: string }) {
-  return <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] bg-slate-900 text-white text-[13px] px-4 py-2.5 rounded shadow-xl">{msg}</div>;
+  return <div role="status" aria-live="polite" className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] bg-slate-900 text-white text-[13px] px-4 py-2.5 rounded shadow-xl">{msg}</div>;
 }

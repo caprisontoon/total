@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Search, ChevronDown, Settings, ArrowUp, Bell } from 'lucide-react';
 import { AD, Toast } from './admin/ui';
@@ -44,24 +44,34 @@ export default function AdminPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const raw = params.get('menu') as Key | null;
-  const active: Key = raw && raw in SCREENS ? raw : 'live';
+  // in 연산자는 프로토타입까지 봐서 ?menu=constructor · toString 같은 값이 통과해 화면이 깨졌다 → 자기 키만 인정한다
+  const active: Key = raw && Object.hasOwn(SCREENS, raw) ? raw : 'live';
   const [menuKw, setMenuKw] = useState('');
   const [openStreaming, setOpenStreaming] = useState(true);
   const [toast, setToast] = useState('');
   // [서버 연결] 실서버: GET /admin/me (계정 · 권한 · 세션 만료 시각) — 지금은 30분에서 화면 타이머로만 줄이고, 00:00이 되어도 아무 일도 하지 않는다.
   const [session, setSession] = useState(30 * 60); // 자동 로그아웃까지 남은 시간(초)
 
-  useEffect(() => { document.title = '투네이션 관리자페이지'; }, []);
+  // 다른 화면으로 나가면(로그아웃 → /dashboard) 이전 탭 제목으로 되돌린다
+  useEffect(() => {
+    const prev = document.title;
+    document.title = '투네이션 관리자페이지';
+    return () => { document.title = prev; };
+  }, []);
   useEffect(() => {
     const t = setInterval(() => setSession((s) => Math.max(0, s - 1)), 1000);
     return () => clearInterval(t);
   }, []);
 
   // 토스트는 3.2초 뒤 지우되, 그 사이 다른 문구로 바뀌었으면 새 문구는 남겨 둔다
-  const notify = (msg: string) => {
+  // 새 토스트가 뜨면 이전 타이머를 지워서, 같은 문구를 빠르게 두 번 띄워도 마지막 것 기준으로 3.2초 보인다. 화면을 떠나면 타이머도 정리한다.
+  const toastTimer = useRef<number | undefined>(undefined);
+  const notify = useCallback((msg: string) => {
     setToast(msg);
-    window.setTimeout(() => setToast((cur) => (cur === msg ? '' : cur)), 3200);
-  };
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast((cur) => (cur === msg ? '' : cur)), 3200);
+  }, []);
+  useEffect(() => () => window.clearTimeout(toastTimer.current), []);
 
   const filtered = useMemo(() => MENU.filter((m) => !menuKw || m.label.includes(menuKw)), [menuKw]);
   const Screen = SCREENS[active];
@@ -82,15 +92,15 @@ export default function AdminPage() {
           <div className="relative">
             <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-white/50" />
             <input
-              value={menuKw} onChange={(e) => setMenuKw(e.target.value)} placeholder="메뉴 검색"
-              className="w-full pl-8 pr-2 py-1.5 rounded-[3px] text-[12.5px] text-white placeholder:text-white/45 focus:outline-none"
+              value={menuKw} onChange={(e) => { setMenuKw(e.target.value); if (e.target.value) setOpenStreaming(true); }} placeholder="메뉴 검색" aria-label="메뉴 검색"
+              className="w-full pl-8 pr-2 py-1.5 rounded-[3px] text-[12.5px] text-white placeholder:text-white/45 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
               style={{ background: AD.sideSearch }} />
           </div>
         </div>
 
         <nav className="flex-1 overflow-y-auto pb-6">
           {/* 스트리밍 그룹 — 이번 단계에서 추가되는 메뉴 */}
-          <button onClick={() => setOpenStreaming(!openStreaming)}
+          <button onClick={() => setOpenStreaming(!openStreaming)} aria-expanded={openStreaming}
             className="w-full flex items-center gap-2 px-4 py-2.5 text-white text-[13px] font-bold hover:bg-white/10">
             <span className="w-1.5 h-1.5 rounded-full bg-white/70" /> 스트리밍
             <ChevronDown size={14} className={`ml-auto transition-transform ${openStreaming ? '' : '-rotate-90'}`} />
@@ -99,7 +109,7 @@ export default function AdminPage() {
             <ul>
               {filtered.map((m) => (
                 <li key={m.key}>
-                  <button onClick={() => setParams({ menu: m.key })}
+                  <button onClick={() => setParams({ menu: m.key })} aria-current={active === m.key ? 'page' : undefined}
                     className={`w-full text-left pl-8 pr-3 py-2 text-[12.5px] flex items-center gap-1.5 transition-colors ${
                       active === m.key ? 'bg-white/20 text-white font-bold' : 'text-white/75 hover:bg-white/10 hover:text-white'}`}>
                     {m.label}

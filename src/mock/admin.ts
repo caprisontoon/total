@@ -86,7 +86,7 @@ export interface ChatLogRow {
   userId: string;
   message: string;
   deleted: boolean;
-  flagged?: '도배' | '금칙어' | '반복';
+  flagged?: '도배' | '금칙어' | '반복' | '광고';
 }
 
 export interface AuditRow {
@@ -211,12 +211,13 @@ export const SESSIONS: SessionRow[] = Array.from({ length: 32 }, (_, i) => {
     avg: Math.round(peak * (0.42 + rnd(s + 'a') * 0.3)),
     endReason,
     suspends: Array.from({ length: sc }, (_, j) => ({
-      at: `${pad(sh + j + 1)}:${pad(range(s + 'sa' + j, 0, 59))}`,
+      // 시각 라벨은 24시를 넘기지 않는다 (자정을 넘기면 00시부터)
+      at: `${pad((sh + j + 1) % 24)}:${pad(range(s + 'sa' + j, 0, 59))}`,
       sec: range(s + 'ss' + j, 8, 130),
       rejoined: range(s + 'sr' + j, 0, 9) > 1,
     })),
     quality: Array.from({ length: 24 }, (_, j) => ({
-      t: `${pad(sh + Math.floor(j / 4))}:${pad((j % 4) * 15)}`,
+      t: `${pad((sh + Math.floor(j / 4)) % 24)}:${pad((j % 4) * 15)}`,
       bitrate: range(s + 'q' + j, 2200, 6400),
       delay: range(s + 'dl' + j, 80, 1800),
     })),
@@ -288,7 +289,7 @@ export const CHAT_LOGS: ChatLogRow[] = Array.from({ length: 30 }, (_, i) => {
     userId: `user_${range(s + 'u', 10000, 99999)}`,
     message: msg,
     deleted: i % 9 === 0,
-    flagged: msg.includes('★') ? '광고' as never : i % 7 === 0 ? '도배' : undefined,
+    flagged: msg.includes('★') ? '광고' : i % 7 === 0 ? '도배' : undefined,
   };
 });
 export const BANNED_WORDS = ['씨X', '개XX', '도박사이트', '먹튀검증', '토토', '불법스포츠', '성인화상'];

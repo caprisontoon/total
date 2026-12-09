@@ -107,6 +107,8 @@ export function LiveMonitor({ notify }: ScreenProps) {
   }, [q, sort]);
   const pg = usePaged(rows);
 
+  // 상세 모달의 신고 내역 — 빈 안내는 실제로 보여 줄 목록 기준으로 판단한다 (건수 숫자와 목록이 따로 놀아 빈 상자 · 목록+빈 안내가 함께 나왔다)
+  const detailReports = detail ? REPORTS.filter((r) => r.channel === detail.channel).slice(0, 3) : [];
   const live = LIVES.filter((r) => r.status === '라이브').length;
   const abnormal = LIVES.filter((r) => anomalies(r).length > 0).length;
 
@@ -130,7 +132,7 @@ export function LiveMonitor({ notify }: ScreenProps) {
             </div>) },
           { label: '이상 방송', content: <Check label="이상 감지된 방송만 보기" checked={onlyAnomaly} onChange={() => setOnlyAnomaly(!onlyAnomaly)} /> },
           { label: '정렬', content: (<>{['시청자 수', '시작 시각', '비트레이트', '신고 수'].map((s) => (
-            <RadioOpt key={s} label={s} checked={sort === s} onChange={() => setSort(s)} />))}</>) },
+            <RadioOpt key={s} name="live-sort" label={s} checked={sort === s} onChange={() => setSort(s)} />))}</>) },
         ]} />
         <SearchButton onClick={() => { setQ({ kw, onlyAnomaly, status }); pg.setPage(1); }} />
         <TableTools>
@@ -144,7 +146,7 @@ export function LiveMonitor({ notify }: ScreenProps) {
               <tr key={r.id} className={an.some((a) => a.tone === 'red') ? 'bg-red-50/60' : an.length ? 'bg-amber-50/50' : ''}>
                 <Td center><Badge tone={r.status === '라이브' ? 'red' : r.status === '일시중단' ? 'amber' : 'slate'}>{r.status}</Badge></Td>
                 <Td><LinkCell onClick={() => setDetail(r)}>{r.channel}</LinkCell><div className="text-[11px] text-slate-400">{r.cid}</div></Td>
-                <Td className="max-w-[240px] truncate">{r.title}</Td>
+                <Td className="max-w-[240px] truncate" title={r.title}>{r.title}</Td>
                 <Td center>{r.category}</Td>
                 <Td center>{fmt(r.viewers)}</Td>
                 <Td center>{r.status === '준비' ? '—' : dur(r.minutes)}<div className="text-[11px] text-slate-400">{r.startedAt} 시작</div></Td>
@@ -173,7 +175,8 @@ export function LiveMonitor({ notify }: ScreenProps) {
       {detail && (
         <Modal wide title={`방송 상세 — ${detail.channel} (${detail.cid})`} onClose={() => setDetail(null)}
           footer={<><ModalBtn onClick={() => setDetail(null)}>닫기</ModalBtn>
-            <ModalBtn tone="red" onClick={() => { setKill(detail); setDetail(null); }}>강제 종료</ModalBtn></>}>
+            {/* 표의 버튼과 같게: '준비' 방송은 강제 종료 불가, 열 때 이전에 고른 사유 · 체크를 초기화 */}
+            <ModalBtn tone="red" disabled={detail.status === '준비'} onClick={() => { setKill(detail); setKillReason('정책 위반'); setKillKey(false); setDetail(null); }}>강제 종료</ModalBtn></>}>
           <div className="grid md:grid-cols-2 gap-4">
             <div>
               <div className="aspect-video rounded bg-slate-900 flex flex-col items-center justify-center text-slate-400 text-[12px] gap-1">
@@ -183,8 +186,8 @@ export function LiveMonitor({ notify }: ScreenProps) {
               <div className="mt-3">
                 <InfoTable rows={[
                   ['회차 ID', detail.id], ['방송 제목', detail.title], ['카테고리', detail.category],
-                  ['상태', <Badge tone={detail.status === '라이브' ? 'red' : 'amber'}>{detail.status}</Badge>],
-                  ['시작 · 경과', `${detail.startedAt} · ${dur(detail.minutes)}`],
+                  ['상태', <Badge tone={detail.status === '라이브' ? 'red' : detail.status === '일시중단' ? 'amber' : 'slate'}>{detail.status}</Badge>],
+                  ['시작 · 경과', `${detail.startedAt} · ${detail.status === '준비' ? '—' : dur(detail.minutes)}`],
                   ['시청자', `${fmt(detail.viewers)}명`],
                   ['송출 품질', `${fmt(detail.bitrate)} kbps · 지연 ${fmt(detail.delay)} ms`],
                 ]} />
@@ -202,14 +205,14 @@ export function LiveMonitor({ notify }: ScreenProps) {
               <div>
                 <h4 className="text-[13px] font-bold text-slate-700 mb-1.5">신고 내역 ({detail.reports}건)</h4>
                 <div className="border rounded divide-y" style={{ borderColor: AD.border }}>
-                  {REPORTS.filter((r) => r.channel === detail.channel).slice(0, 3).map((r) => (
+                  {detailReports.map((r) => (
                     <div key={r.id} className="px-2.5 py-2 text-[12px] flex items-center gap-2">
                       <Badge tone="slate">{r.kind}</Badge><b className="text-slate-700">{r.type}</b>
-                      <span className="text-slate-500 truncate">{r.reason}</span>
+                      <span className="text-slate-500 truncate" title={r.reason}>{r.reason}</span>
                       <span className="ml-auto text-slate-400 shrink-0">{r.at}</span>
                     </div>
                   ))}
-                  {detail.reports === 0 && <div className="px-2.5 py-4 text-[12px] text-slate-400 text-center">접수된 신고가 없습니다.</div>}
+                  {detailReports.length === 0 && <div className="px-2.5 py-4 text-[12px] text-slate-400 text-center">접수된 신고가 없습니다.</div>}
                 </div>
               </div>
             </div>
@@ -228,7 +231,7 @@ export function LiveMonitor({ notify }: ScreenProps) {
           <div className="border rounded p-3 mb-3" style={{ borderColor: AD.border }}>
             <div className="text-[13px] font-bold text-slate-700 mb-2">종료 사유</div>
             {['정책 위반', '부정 사용', '인프라 보호'].map((r) => (
-              <div key={r}><RadioOpt label={r} checked={killReason === r} onChange={() => setKillReason(r)} /></div>
+              <div key={r}><RadioOpt name="live-kill-reason" label={r} checked={killReason === r} onChange={() => setKillReason(r)} /></div>
             ))}
           </div>
           <Check label="스트림키도 함께 무효화 (재접속 차단)" checked={killKey} onChange={() => setKillKey(!killKey)} />
@@ -362,7 +365,7 @@ export function ChannelAdmin({ notify }: ScreenProps) {
           <p className="text-[13px] text-slate-600 mb-3"><b className="text-slate-800">{suspend.name}</b> 채널을 정지합니다. 정지 기간 동안 송출 인증이 거부됩니다.</p>
           <div className="border rounded p-3 mb-3" style={{ borderColor: AD.border }}>
             <div className="text-[13px] font-bold text-slate-700 mb-2">정지 기간</div>
-            {['1일', '7일', '30일', '영구'].map((p) => <RadioOpt key={p} label={p} checked={susPeriod === p} onChange={() => setSusPeriod(p)} />)}
+            {['1일', '7일', '30일', '영구'].map((p) => <RadioOpt key={p} name="channel-suspend-period" label={p} checked={susPeriod === p} onChange={() => setSusPeriod(p)} />)}
             {susPeriod === '영구' && <p className="mt-2 text-[12px] text-red-600">영구 정지는 슈퍼관리자 권한이 필요합니다.</p>}
           </div>
           <div className="text-[13px] font-bold text-slate-700 mb-1.5">사유</div>
@@ -388,7 +391,8 @@ export function SessionAdmin({ notify }: ScreenProps) {
 
   const rows: SessionRow[] = useMemo(() => SESSIONS.filter((s) => q.reason[s.endReason])
     .filter((s) => !q.ch || s.channel.includes(q.ch) || s.cid.includes(q.ch))
-    .filter((s) => s.start.slice(0, 10) >= q.from && s.start.slice(0, 10) <= q.to), [q]);
+    // 날짜 칸을 비우면 그쪽 끝은 제한하지 않는다 (예전에는 종료일을 비우면 '' 비교로 0건이 됐다)
+    .filter((s) => (!q.from || s.start.slice(0, 10) >= q.from) && (!q.to || s.start.slice(0, 10) <= q.to)), [q]);
   const pg = usePaged(rows);
 
   return (
@@ -416,7 +420,7 @@ export function SessionAdmin({ notify }: ScreenProps) {
             <tr key={s.id}>
               <Td><LinkCell onClick={() => setDetail(s)}>{s.id}</LinkCell></Td>
               <Td>{s.channel}<div className="text-[11px] text-slate-400">{s.cid}</div></Td>
-              <Td className="max-w-[220px] truncate">{s.title}</Td>
+              <Td className="max-w-[220px] truncate" title={s.title}>{s.title}</Td>
               <Td center>{s.start}</Td>
               <Td center>{s.end}</Td>
               <Td center>{dur(s.minutes)}</Td>
@@ -534,10 +538,10 @@ export function ReportAdmin({ notify }: ScreenProps) {
       ]} />
       <Card>
         <FilterTable rows={[
-          { label: '신고 구분', content: (<>{['전체', '방송', '채팅'].map((k) => <RadioOpt key={k} label={k} checked={kind === k} onChange={() => setKind(k)} />)}</>) },
+          { label: '신고 구분', content: (<>{['전체', '방송', '채팅'].map((k) => <RadioOpt key={k} name="report-kind" label={k} checked={kind === k} onChange={() => setKind(k)} />)}</>) },
           { label: '처리 상태', content: (<>{(['미처리', '처리중', '완료'] as const).map((s) => (
             <Check key={s} label={s} checked={state[s]} onChange={() => setState({ ...state, [s]: !state[s] })} />))}</>) },
-          { label: '정렬', content: (<>{['우선순위', '접수 시각'].map((s) => <RadioOpt key={s} label={s} checked={sort === s} onChange={() => setSort(s)} />)}</>) },
+          { label: '정렬', content: (<>{['우선순위', '접수 시각'].map((s) => <RadioOpt key={s} name="report-sort" label={s} checked={sort === s} onChange={() => setSort(s)} />)}</>) },
         ]} />
         <SearchButton onClick={() => { setQ({ kind, state, sort }); pg.setPage(1); }} />
         <TableTools><span className="mr-auto text-[13px] text-slate-500">총 <b className="text-slate-800">{fmt(rows.length)}</b>건</span></TableTools>
@@ -554,7 +558,7 @@ export function ReportAdmin({ notify }: ScreenProps) {
                 <Td center><code className="text-[11px]">{r.target}</code></Td>
                 <Td>{r.channel}<div className="text-[11px] text-slate-400">{r.cid}</div></Td>
                 <Td center>{r.type}</Td>
-                <Td className="max-w-[200px] truncate">{r.reason}</Td>
+                <Td className="max-w-[200px] truncate" title={r.reason}>{r.reason}</Td>
                 <Td center>{r.reporter}</Td>
                 <Td center>{r.at}</Td>
                 <Td center><LinkCell onClick={() => notify(`${r.evidence}을(를) 열었습니다.`)}>{r.evidence}</LinkCell></Td>
@@ -588,7 +592,7 @@ export function ReportAdmin({ notify }: ScreenProps) {
               <div className="text-[13px] font-bold text-slate-700 mb-2">조치 선택</div>
               <div className="border rounded p-3 mb-3 space-y-1" style={{ borderColor: AD.border }}>
                 {['경고', '채팅 제한 (24시간)', '채널 정지 (7일)', '채널 정지 (30일)', '영구 정지', '강제 종료', '기각'].map((a) => (
-                  <div key={a}><RadioOpt label={a} checked={action === a} onChange={() => setAction(a)} /></div>
+                  <div key={a}><RadioOpt name="report-action" label={a} checked={action === a} onChange={() => setAction(a)} /></div>
                 ))}
               </div>
               <div className="text-[13px] font-bold text-slate-700 mb-1">처리 메모</div>
@@ -632,10 +636,11 @@ export function ChatAdmin({ notify }: ScreenProps) {
   const [restrict, setRestrict] = useState<{ user: string; id: string } | null>(null);
   const [period, setPeriod] = useState('24시간');
 
+  // '삭제된 메시지 포함'을 끄면 원래 삭제된 것뿐 아니라 이 화면에서 방금 삭제한 것(deleted)도 뺀다
   const rows: ChatLogRow[] = useMemo(() => CHAT_LOGS
-    .filter((m) => q.includeDeleted || !m.deleted)
+    .filter((m) => q.includeDeleted || !(m.deleted || deleted[m.id]))
     .filter((m) => !q.kw || m.message.includes(q.kw) || m.user.includes(q.kw) || m.userId.includes(q.kw))
-    .filter((m) => !q.ch || m.channel.includes(q.ch) || m.cid.includes(q.ch)), [q]);
+    .filter((m) => !q.ch || m.channel.includes(q.ch) || m.cid.includes(q.ch)), [q, deleted]);
   const pg = usePaged(rows);
 
   return (
@@ -680,9 +685,10 @@ export function ChatAdmin({ notify }: ScreenProps) {
           <p className="text-[13px] text-slate-500 mb-3">서비스 공통 금칙어입니다. 크리에이터가 채널별로 등록하는 금칙어와는 별개로 적용됩니다.</p>
           <div className="flex items-center gap-2 mb-4">
             <input className={`${inputCls} w-64`} placeholder="금칙어 입력" value={newWord} onChange={(e) => setNewWord(e.target.value)} />
-            <ModalBtn tone="blue" onClick={() => { if (!newWord.trim()) return; setWords([newWord.trim(), ...words]); setNewWord(''); notify('금칙어를 등록했습니다.'); }}>등록</ModalBtn>
+            {/* 이미 있는 금칙어는 다시 넣지 않는다 (같은 key가 둘 생기고, 삭제하면 둘 다 지워졌다) */}
+            <ModalBtn tone="blue" onClick={() => { if (!newWord.trim() || words.includes(newWord.trim())) return; setWords([newWord.trim(), ...words]); setNewWord(''); notify('금칙어를 등록했습니다.'); }}>등록</ModalBtn>
           </div>
-          <DataTable head={[{ t: 'No', w: '60px' }, '금칙어', '등록일', { t: '관리', w: '120px' }]}>
+          <DataTable head={[{ t: 'No', w: '60px' }, '금칙어', '등록일', { t: '관리', w: '120px' }]} empty={words.length === 0}>
             {words.map((w, i) => (
               <tr key={w}>
                 <Td center>{words.length - i}</Td><Td>{w}</Td><Td center>2026-09-{String(16 - (i % 9)).padStart(2, '0')}</Td>
@@ -700,7 +706,7 @@ export function ChatAdmin({ notify }: ScreenProps) {
               <tr key={m.id}>
                 <Td center>{m.at}</Td><Td>{m.channel}</Td><Td>{m.user}<div className="text-[11px] text-slate-400">{m.userId}</div></Td>
                 <Td center><Badge tone="amber">{m.flagged}</Badge></Td><Td center>{7 + (m.id.length % 9)}회</Td>
-                <Td className="max-w-[240px] truncate">{m.message}</Td>
+                <Td className="max-w-[240px] truncate" title={m.message}>{m.message}</Td>
                 <Td center><Pill tone="pink" onClick={() => { setRestrict({ user: m.user, id: m.userId }); setPeriod('24시간'); }}>채팅 제한</Pill></Td>
               </tr>
             ))}
@@ -717,7 +723,7 @@ export function ChatAdmin({ notify }: ScreenProps) {
           </p>
           <div className="border rounded p-3" style={{ borderColor: AD.border }}>
             <div className="text-[13px] font-bold text-slate-700 mb-2">제한 기간</div>
-            {['30초', '10분', '24시간', '7일', '영구'].map((p) => <RadioOpt key={p} label={p} checked={period === p} onChange={() => setPeriod(p)} />)}
+            {['30초', '10분', '24시간', '7일', '영구'].map((p) => <RadioOpt key={p} name="chat-restrict-period" label={p} checked={period === p} onChange={() => setPeriod(p)} />)}
           </div>
         </Modal>
       )}
@@ -729,7 +735,7 @@ function Tabs({ value, onChange, items }: { value: string; onChange: (v: string)
   return (
     <div className="flex gap-1 mb-3">
       {items.map(([k, label]) => (
-        <button key={k} onClick={() => onChange(k)}
+        <button key={k} onClick={() => onChange(k)} aria-pressed={value === k}
           className={`px-4 py-2 text-[13px] font-bold rounded-t-[4px] border border-b-0 ${value === k ? 'text-white' : 'bg-white text-slate-500 hover:bg-slate-50'}`}
           style={value === k ? { background: AD.thead, borderColor: AD.thead } : { borderColor: AD.border }}>{label}</button>
       ))}
@@ -941,7 +947,12 @@ export function PolicyAdmin({ notify }: ScreenProps) {
   const [vals, setVals] = useState<Record<string, string>>(Object.fromEntries(POLICIES.map((p) => [p.key, p.value])));
   const [draft, setDraft] = useState<Record<string, string>>(Object.fromEntries(POLICIES.map((p) => [p.key, p.value])));
   const [confirm, setConfirm] = useState<Policy | null>(null);
-  const dirty = POLICIES.filter((p) => draft[p.key] !== vals[p.key]);
+  // 입력값 검사: 빈칸은 저장하지 않고, 원래 값이 숫자인 항목은 숫자만 받는다. 맞지 않는 입력은 '변경 없음'으로 보고 무시한다.
+  const NUM = /^\d+(\.\d+)?$/;
+  const val = (k: string) => (draft[k] ?? '').trim();
+  const valid = (p: Policy) => val(p.key) !== '' && (!NUM.test(p.value) || NUM.test(val(p.key)));
+  const isChanged = (p: Policy) => valid(p) && val(p.key) !== vals[p.key];
+  const dirty = POLICIES.filter(isChanged);
 
   return (
     <>
@@ -952,7 +963,7 @@ export function PolicyAdmin({ notify }: ScreenProps) {
         </div>
         <DataTable head={['정책값', '현재값', '변경값', '단위', '적용 시점', '근거 문서', { t: '관리', w: '110px' }]}>
           {POLICIES.map((p) => {
-            const changed = draft[p.key] !== vals[p.key];
+            const changed = isChanged(p);
             return (
               <tr key={p.key} className={changed ? 'bg-blue-50/60' : ''}>
                 <Td>{p.label}</Td>
@@ -973,16 +984,16 @@ export function PolicyAdmin({ notify }: ScreenProps) {
         <div className="flex items-center justify-end gap-2 mt-4">
           <span className="mr-auto text-[13px] text-slate-500">{dirty.length > 0 ? <>변경 대기 <b className="text-blue-700">{dirty.length}</b>건</> : '변경된 항목이 없습니다.'}</span>
           <OutlineButton onClick={() => setDraft({ ...vals })}>되돌리기</OutlineButton>
-          <ModalBtn tone="blue" onClick={() => { if (!dirty.length) return; setVals({ ...draft }); notify(`정책값 ${dirty.length}건을 변경했습니다. 감사 로그에 기록됩니다.`); }}>일괄 저장</ModalBtn>
+          <ModalBtn tone="blue" onClick={() => { if (!dirty.length) return; const next = { ...vals, ...Object.fromEntries(dirty.map((p) => [p.key, val(p.key)])) }; setVals(next); setDraft(next); notify(`정책값 ${dirty.length}건을 변경했습니다. 감사 로그에 기록됩니다.`); }}>일괄 저장</ModalBtn>
         </div>
       </Card>
       {confirm && (
         <Modal title="정책값 변경 확인" onClose={() => setConfirm(null)}
           footer={<><ModalBtn onClick={() => setConfirm(null)}>취소</ModalBtn>
-            <ModalBtn tone="blue" onClick={() => { setVals({ ...vals, [confirm.key]: draft[confirm.key] }); notify(`${confirm.label}: ${vals[confirm.key]} → ${draft[confirm.key]} 변경 완료`); setConfirm(null); }}>변경 적용</ModalBtn></>}>
+            <ModalBtn tone="blue" onClick={() => { setVals({ ...vals, [confirm.key]: val(confirm.key) }); setDraft({ ...draft, [confirm.key]: val(confirm.key) }); notify(`${confirm.label}: ${vals[confirm.key]} → ${val(confirm.key)} 변경 완료`); setConfirm(null); }}>변경 적용</ModalBtn></>}>
           <InfoTable rows={[
             ['정책값', confirm.label],
-            ['이전값 → 신규값', <span><b className="text-slate-500">{vals[confirm.key]}{confirm.unit}</b> → <b className="text-blue-700">{draft[confirm.key]}{confirm.unit}</b></span>],
+            ['이전값 → 신규값', <span><b className="text-slate-500">{vals[confirm.key]}{confirm.unit}</b> → <b className="text-blue-700">{val(confirm.key)}{confirm.unit}</b></span>],
             ['적용 시점', confirm.apply], ['변경 권한', confirm.grade], ['근거 문서', confirm.doc],
           ]} />
         </Modal>
@@ -1027,7 +1038,7 @@ export function StatsAdmin({ notify }: ScreenProps) {
       ]} />
       <Card className="mb-4">
         <FilterTable rows={[
-          { label: '집계 단위', content: (<>{['일', '주', '월'].map((u) => <RadioOpt key={u} label={u} checked={unit === u} onChange={() => setUnit(u)} />)}</>) },
+          { label: '집계 단위', content: (<>{['일', '주', '월'].map((u) => <RadioOpt key={u} name="stats-unit" label={u} checked={unit === u} onChange={() => setUnit(u)} />)}</>) },
         ]} />
         <TableTools>
           <span className="mr-auto text-[13px] text-slate-500">기간 집계 — {unit} 단위</span>
@@ -1051,7 +1062,7 @@ export function StatsAdmin({ notify }: ScreenProps) {
         <div className="flex items-center gap-2 mb-3">
           <h3 className="text-[15px] font-bold text-slate-800 mr-auto">채널 순위</h3>
           {([['viewers', '시청자'], ['hours', '방송 시간'], ['reports', '신고 수']] as const).map(([k, l]) => (
-            <button key={k} onClick={() => setRank(k)}
+            <button key={k} onClick={() => setRank(k)} aria-pressed={rank === k}
               className={`px-3 py-1.5 text-[12.5px] font-bold rounded-[3px] border ${rank === k ? 'text-white border-transparent' : 'bg-white text-slate-500 border-slate-300 hover:bg-slate-50'}`}
               style={rank === k ? { background: AD.thead } : undefined}>{l} 기준</button>
           ))}
@@ -1129,7 +1140,7 @@ export function NoticeAdmin({ notify }: ScreenProps) {
             <ModalBtn tone="blue" onClick={() => { notify(`${target}에 알림을 발송했습니다.`); setCompose(false); }}>발송</ModalBtn></>}>
           <div className="space-y-3">
             <div><div className="text-[13px] font-bold text-slate-700 mb-1">대상</div>
-              {['전체 채널', '선택 채널'].map((t) => <RadioOpt key={t} label={t} checked={target === t} onChange={() => setTarget(t)} />)}</div>
+              {['전체 채널', '선택 채널'].map((t) => <RadioOpt key={t} name="notice-target" label={t} checked={target === t} onChange={() => setTarget(t)} />)}</div>
             <div><div className="text-[13px] font-bold text-slate-700 mb-1">제목</div>
               <input className={`${inputCls} w-full`} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="정책 변경 · 점검 안내 등" /></div>
             <div><div className="text-[13px] font-bold text-slate-700 mb-1">내용</div>
@@ -1153,7 +1164,8 @@ export function AuditAdmin({ notify }: ScreenProps) {
   const rows: AuditRow[] = useMemo(() => AUDIT
     .filter((a) => q.action === '전체' || a.action === q.action)
     .filter((a) => !q.admin || a.admin.includes(q.admin))
-    .filter((a) => a.at.slice(0, 10) >= q.from && a.at.slice(0, 10) <= q.to), [q]);
+    // 날짜 칸을 비우면 그쪽 끝은 제한하지 않는다 (예전에는 종료일을 비우면 '' 비교로 0건이 됐다)
+    .filter((a) => (!q.from || a.at.slice(0, 10) >= q.from) && (!q.to || a.at.slice(0, 10) <= q.to)), [q]);
   const pg = usePaged(rows);
 
   return (
