@@ -32,7 +32,8 @@ export default function ViewerShell({
     }`;
 
   return (
-    <div className={`${isDarkMode ? 'dark' : ''}`}>
+    // id: 채팅 패널의 모달 · 토스트 · 팝업 창(viewerchat/parts.tsx portalRoot)이 이 안에 붙어야 .dark 테마를 따른다.
+    <div id="viewer-shell-root" className={`${isDarkMode ? 'dark' : ''}`}>
       <div className="flex h-screen overflow-hidden bg-white dark:bg-[#181a20] text-slate-800 dark:text-slate-200">
         {/* Sidebar */}
         {!hideChrome && (
@@ -97,7 +98,7 @@ export default function ViewerShell({
             <div className="p-4 border-t border-slate-200 dark:border-slate-800 mt-auto">
               <div className="flex items-center justify-between">
                 <span className="text-sm font-bold text-slate-600 dark:text-slate-400">어두운 테마</span>
-                <button onClick={() => setIsDarkMode(!isDarkMode)} className={`w-10 h-5 rounded-full relative transition-colors ${isDarkMode ? 'bg-blue-500' : 'bg-slate-300'}`}>
+                <button onClick={() => setIsDarkMode(!isDarkMode)} role="switch" aria-checked={isDarkMode} aria-label="어두운 테마" className={`w-10 h-5 rounded-full relative transition-colors ${isDarkMode ? 'bg-blue-500' : 'bg-slate-300'}`}>
                   <div className={`w-4 h-4 rounded-full bg-white absolute top-0.5 transition-transform ${isDarkMode ? 'translate-x-5' : 'translate-x-0.5'}`} />
                 </button>
               </div>
@@ -109,8 +110,7 @@ export default function ViewerShell({
         <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
           {!hideChrome && (
             <header className="h-16 border-b border-slate-200 dark:border-slate-800 px-4 lg:px-8 flex items-center justify-between shrink-0">
-              <h1 className="text-lg lg:text-xl font-bold text-slate-900 dark:text-white truncate">{title}</h1>
-              {!title && <span />}
+              {title ? <h1 className="text-lg lg:text-xl font-bold text-slate-900 dark:text-white truncate">{title}</h1> : <span />}
               <div className="flex items-center gap-2 lg:gap-3">
                 <div className="relative hidden md:block">
                   <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -121,7 +121,7 @@ export default function ViewerShell({
                     placeholder="라이브 · 크리에이터 검색"
                     className="pl-9 pr-4 py-2 bg-slate-100 dark:bg-slate-800 rounded-full text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 w-64" />
                 </div>
-                <button className="p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full relative">
+                <button aria-label="알림" className="p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full relative">
                   <Bell size={20} /><span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full border-2 border-white dark:border-[#181a20]" />
                 </button>
                 <div className="relative group">
@@ -130,7 +130,7 @@ export default function ViewerShell({
                     <span className="text-sm font-medium hidden sm:block">크리에이터 님</span>
                     <ChevronDown size={14} className="text-slate-400 hidden sm:block" />
                   </button>
-                  <div className="absolute right-0 top-full mt-2 w-48 bg-white dark:bg-slate-800 rounded-xl shadow-xl border border-slate-200 dark:border-slate-700 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50 p-2">
+                  <div className="absolute right-0 top-full mt-2 w-48 bg-white dark:bg-slate-800 rounded-xl shadow-xl border border-slate-200 dark:border-slate-700 opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition-all duration-200 z-50 p-2">
                     <button onClick={() => navigate('/dashboard')} className="w-full text-left px-4 py-2.5 text-sm font-bold rounded-lg mb-1 bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors">크리에이터 스튜디오</button>
                     <button onClick={() => navigate('/live')} className="w-full text-left px-4 py-2.5 text-sm font-bold rounded-lg bg-blue-500 text-white">도네이터 후원페이지</button>
                   </div>

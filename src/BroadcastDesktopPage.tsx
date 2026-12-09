@@ -134,7 +134,7 @@ function Editor({ scene, setScene, source, setSource, live, setLive, studio, set
             )}
             {studio && (
               <div className="flex flex-col items-center justify-center gap-2 shrink-0">
-                <button className="p-2 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300"><ArrowLeftRight size={18} /></button>
+                <button aria-label="전환" className="p-2 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300"><ArrowLeftRight size={18} /></button>
                 <span className="text-[10px] text-slate-500">전환</span>
               </div>
             )}
@@ -466,8 +466,13 @@ function Row({ active, onClick, children }: { active?: boolean; onClick?: () => 
     <button onClick={onClick} className={`w-full flex items-center gap-2 px-2 py-1.5 rounded text-[12px] text-left transition-colors ${active ? 'text-white' : 'hover:bg-white/5 text-slate-300'}`} style={active ? { background: ACCENT, color: '#062631' } : undefined}>{children}</button>
   );
 }
+// 독 아래 아이콘 버튼 — 아이콘만 있어 화면 읽기 프로그램용 이름(aria-label)을 붙인다.
+const DOCK_TOOLS = [
+  { Icon: Plus, label: '추가' }, { Icon: Minus, label: '제거' }, { Icon: ChevronUp, label: '위로 이동' },
+  { Icon: SettingsIcon, label: '설정' }, { Icon: Lock, label: '잠금' }, { Icon: Trash2, label: '삭제' },
+];
 function DockFooter() {
-  return <div className="flex items-center gap-1 mt-1 pt-1 border-t border-slate-800 text-slate-500">{[Plus, Minus, ChevronUp, SettingsIcon, Lock, Trash2].map((Icon, i) => <button key={i} className="p-1 rounded hover:bg-white/5 hover:text-slate-200"><Icon size={13} /></button>)}</div>;
+  return <div className="flex items-center gap-1 mt-1 pt-1 border-t border-slate-800 text-slate-500">{DOCK_TOOLS.map(({ Icon, label }, i) => <button key={i} aria-label={label} className="p-1 rounded hover:bg-white/5 hover:text-slate-200"><Icon size={13} /></button>)}</div>;
 }
 function PanelHeader({ icon: Icon, title }: { icon: any; title: string }) {
   return <div className="flex items-center gap-2 px-3 py-2 border-b border-slate-800 text-[12px] font-semibold text-slate-300"><Icon size={14} style={{ color: ACCENT }} /> {title}</div>;
@@ -481,8 +486,9 @@ function MiniBtn({ children }: { children: React.ReactNode }) {
 function Stat({ icon: Icon, label }: { icon: any; label: string }) {
   return <span className="hidden md:flex items-center gap-1 text-slate-400 text-[11px]"><Icon size={12} /> {label}</span>;
 }
+// icon을 받기만 하고 그리지 않아 녹화 · 리플레이 버튼에 아이콘이 빠져 있었다 (옆 '방송 종료' 버튼과 같은 13px로 그린다).
 function CtrlBtn({ icon: Icon, children }: { icon: any; children: React.ReactNode }) {
-  return <button className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[12px] bg-white/5 hover:bg-white/10 text-slate-300 transition-colors">{children}</button>;
+  return <button className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[12px] bg-white/5 hover:bg-white/10 text-slate-300 transition-colors"><Icon size={13} /> {children}</button>;
 }
 function Shell({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
   return <div className="flex-1 overflow-y-auto p-6"><h1 className="text-lg font-bold text-white">{title}</h1><p className="text-[12px] text-slate-500 mb-5">{subtitle}</p>{children}</div>;

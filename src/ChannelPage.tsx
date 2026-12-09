@@ -55,12 +55,13 @@ function Channel({ liveId }: { liveId: string }) {
   const [reconnectLeft, setReconnectLeft] = useState(90);
   useEffect(() => {
     if (status !== 'suspended') { setReconnectLeft(90); return; }
-    const t = setInterval(() => setReconnectLeft((s) => {
-      if (s <= 1) { clearInterval(t); setStatus('offline'); return 0; } // 90초 경과 → 종료 · 오프라인 (④-4-3)
-      return s - 1;
-    }), 1000);
+    const t = setInterval(() => setReconnectLeft((s) => Math.max(0, s - 1)), 1000);
     return () => clearInterval(t);
   }, [status]);
+  // 90초 경과 → 종료 · 오프라인 (④-4-3). 상태 업데이트 함수 안에서 부르면 StrictMode에서 두 번 돌 수 있어 따로 둔다.
+  useEffect(() => {
+    if (status === 'suspended' && reconnectLeft <= 0) setStatus('offline');
+  }, [status, reconnectLeft]);
 
   // 플레이어
   const playerRef = useRef<HTMLDivElement>(null);
@@ -92,6 +93,12 @@ function Channel({ liveId }: { liveId: string }) {
     if (quality === 'auto') return gridInstalled ? '1080p' : '480p';
     return quality;
   }, [quality, gridInstalled]);
+  useEffect(() => {
+    if (!gridModal) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setGridModal(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [gridModal]);
   const pickQuality = (q: Quality) => {
     if (!gridInstalled && needsGrid(q)) { setQualityOpen(false); setGridModal(true); return; }
     setQuality(q); setQualityOpen(false);
@@ -100,27 +107,39 @@ function Channel({ liveId }: { liveId: string }) {
   // 채팅 — 패널 내부 상태는 viewerchat/LiveChat이 들고 있다
   const [chatVisible, setChatVisible] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
-  const showToast = (t: string) => { setToast(t); setTimeout(() => setToast(null), 1800); };
+  // 이전 타이머를 지워야 연달아 띄운 토스트가 앞 타이머에 일찍 사라지지 않는다. 화면을 떠나면 타이머도 정리한다.
+  const toastTimer = useRef<number | undefined>(undefined);
+  const showToast = (t: string) => {
+    setToast(t);
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 1800);
+  };
+  useEffect(() => () => window.clearTimeout(toastTimer.current), []);
 
   // [서버 연결] 실서버: GET /me/favorites/:channelId, 누르면 POST / DELETE /me/favorites/:channelId — 지금은 모든 채널이 '즐겨찾기 중'으로 시작하고 state만 바꾼다
   const [fav, setFav] = useState(true);
   const others = LIVES.filter((l) => l.id !== live.id && l.status === 'live').slice(0, 4);
   const online = status !== 'offline';
+  // 극장 모드 토글 · '채팅 표시' 버튼은 방송 중 플레이어 컨트롤 바에만 있다.
+  // 방송이 꺼지면(오프라인) 그 버튼이 없어 갇히므로, 꺼진 동안은 극장 모드를 풀고 채팅을 보여 준다 (다시 켜지면 원래 선택으로 돌아간다).
+  const theaterOn = theater && online;
+  const chatShown = chatVisible || !online;
+  const hideChat = online ? () => setChatVisible(false) : undefined;
 
   return (
-    <ViewerShell active="live" hideChrome={theater} title={live.creator}>
-      <div className={`${theater ? 'p-0' : 'max-w-[1600px] mx-auto p-4 lg:p-6'}`}>
-        {!theater && (
+    <ViewerShell active="live" hideChrome={theaterOn} title={live.creator}>
+      <div className={`${theaterOn ? 'p-0' : 'max-w-[1600px] mx-auto p-4 lg:p-6'}`}>
+        {!theaterOn && (
           <button onClick={() => navigate('/live')} className="flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800 dark:hover:text-white mb-3">
             <ChevronLeft size={16} /> 전체 라이브
           </button>
         )}
 
-        <div className={`flex ${theater ? 'h-screen' : ''} gap-0 lg:gap-5 flex-col lg:flex-row`}>
+        <div className={`flex ${theaterOn ? 'h-screen' : ''} gap-0 lg:gap-5 flex-col lg:flex-row`}>
           {/* ===== 좌측: 플레이어 + 정보 ===== */}
           <div className="flex-1 min-w-0 flex flex-col">
             {online ? (
-              <div ref={playerRef} className={`relative bg-black overflow-hidden group/player ${theater ? 'flex-1' : 'aspect-video rounded-xl'}`}>
+              <div ref={playerRef} className={`relative bg-black overflow-hidden group/player ${theaterOn ? 'flex-1' : 'aspect-video rounded-xl'}`}>
                 {/* 영상 영역 */}
                 <div className={`absolute inset-0 bg-gradient-to-br ${live.hue} ${status === 'suspended' ? 'opacity-40' : ''}`} />
                 <div className="absolute inset-0 flex items-center justify-center">
@@ -162,7 +181,7 @@ function Channel({ liveId }: { liveId: string }) {
                     <div className="flex justify-between"><span className="opacity-60">수신 지연</span><span>2.1초</span></div>
                     <div className="flex justify-between"><span className="opacity-60">버퍼링</span><span>0회</span></div>
                     <div className="flex justify-between"><span className="opacity-60">전송 경로</span><span>{gridInstalled ? '그리드 P2P 42% · CDN 58%' : 'CDN 100%'}</span></div>
-                    <button onClick={() => setStatsOpen(false)} className="absolute top-1.5 right-1.5 opacity-60 hover:opacity-100"><X size={12} /></button>
+                    <button onClick={() => setStatsOpen(false)} aria-label="재생 통계 닫기" className="absolute top-1.5 right-1.5 opacity-60 hover:opacity-100"><X size={12} /></button>
                   </div>
                 )}
 
@@ -184,7 +203,7 @@ function Channel({ liveId }: { liveId: string }) {
                   <IconBtn title={playing ? '일시정지' : '재생'} onClick={() => setPlaying(!playing)}>{playing ? <Pause size={18} /> : <Play size={18} />}</IconBtn>
                   <div className="flex items-center gap-1.5 group/vol">
                     <IconBtn title={muted ? '음소거 해제' : '음소거'} onClick={() => setMuted(!muted)}>{muted || volume === 0 ? <VolumeX size={18} /> : <Volume2 size={18} />}</IconBtn>
-                    <input type="range" min={0} max={100} value={muted ? 0 : volume} onChange={(e) => { setVolume(Number(e.target.value)); setMuted(false); }} className="w-0 group-hover/vol:w-20 transition-all accent-blue-500" />
+                    <input type="range" min={0} max={100} value={muted ? 0 : volume} onChange={(e) => { setVolume(Number(e.target.value)); setMuted(false); }} aria-label="볼륨" className="w-0 group-hover/vol:w-20 group-focus-within/vol:w-20 transition-all accent-blue-500" />
                   </div>
                   <div className="flex-1" />
                   {isToon && (
@@ -221,13 +240,13 @@ function Channel({ liveId }: { liveId: string }) {
                     </>
                   )}
                   {!chatVisible && <IconBtn title="채팅 표시" onClick={() => setChatVisible(true)}><MessageSquare size={18} /></IconBtn>}
-                  <IconBtn title={theater ? '기본 화면' : '극장 모드'} onClick={() => setTheater(!theater)}><RectangleHorizontal size={18} /></IconBtn>
+                  <IconBtn title={theaterOn ? '기본 화면' : '극장 모드'} onClick={() => setTheater(!theater)}><RectangleHorizontal size={18} /></IconBtn>
                   <IconBtn title={isFs ? '전체화면 종료' : '전체화면'} onClick={toggleFullscreen}>{isFs ? <Minimize size={18} /> : <Maximize size={18} />}</IconBtn>
                 </div>
               </div>
             ) : (
               /* ===== 오프라인 ===== */
-              <div className={`relative overflow-hidden bg-slate-900 text-white ${theater ? 'flex-1' : 'aspect-video rounded-xl'} flex items-center justify-center`}>
+              <div className={`relative overflow-hidden bg-slate-900 text-white ${theaterOn ? 'flex-1' : 'aspect-video rounded-xl'} flex items-center justify-center`}>
                 <div className={`absolute inset-0 bg-gradient-to-br ${live.hue} opacity-20 grayscale`} />
                 <div className="relative text-center px-6 max-w-md">
                   <div className="w-16 h-16 rounded-full bg-slate-800 border-2 border-slate-700 mx-auto flex items-center justify-center text-lg font-bold mb-3">{live.creator.slice(0, 2)}</div>
@@ -247,7 +266,7 @@ function Channel({ liveId }: { liveId: string }) {
             )}
 
             {/* ===== 방송 정보 ===== */}
-            {!theater && (
+            {!theaterOn && (
               <div className="mt-4">
                 <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
                   <div className="flex items-start gap-3 min-w-0">
@@ -275,7 +294,7 @@ function Channel({ liveId }: { liveId: string }) {
                       <button onClick={() => navigate('/creator')} className="flex items-center gap-1.5 px-5 py-2 rounded-lg text-sm font-bold bg-blue-500 hover:bg-blue-600 text-white shadow-lg shadow-blue-500/25">
                         {live.creator}님에게 후원하기
                       </button>
-                      <div className="absolute right-0 top-full mt-1.5 text-[11px] text-slate-500 whitespace-nowrap opacity-0 group-hover/don:opacity-100 transition-opacity">후원 페이지로 이동합니다</div>
+                      <div className="absolute right-0 top-full mt-1.5 text-[11px] text-slate-500 whitespace-nowrap opacity-0 group-hover/don:opacity-100 group-focus-within/don:opacity-100 transition-opacity">후원 페이지로 이동합니다</div>
                     </div>
                     <button title="공유" className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800"><Share2 size={16} /></button>
                     {/* [서버 연결] 실서버: POST /reports (대상: 방송) — 지금은 토스트만 띄운다 */}
@@ -345,13 +364,13 @@ function Channel({ liveId }: { liveId: string }) {
           </div>
 
           {/* ===== 우측: 채팅 ===== */}
-          {chatVisible && (
-            <aside className={`w-full lg:w-[340px] shrink-0 flex flex-col overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#1a1d24] ${theater ? 'h-screen border-y-0 border-r-0' : 'rounded-xl mt-4 lg:mt-0 h-[620px] lg:h-[calc(100vh-140px)] lg:sticky lg:top-0'}`}>
+          {chatShown && (
+            <aside className={`w-full lg:w-[340px] shrink-0 flex flex-col overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#1a1d24] ${theaterOn ? 'h-screen border-y-0 border-r-0' : 'rounded-xl mt-4 lg:mt-0 h-[620px] lg:h-[calc(100vh-140px)] lg:sticky lg:top-0'}`}>
               {!isToon ? (
                 <>
                   <div className="flex items-center justify-between px-3 py-2.5 border-b border-slate-200 dark:border-slate-800">
                     <div className="flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-slate-100"><MessageSquare size={15} /> 채팅 <span className="text-xs text-slate-400 font-medium tabular-nums">{formatViewers(live.viewers)}</span></div>
-                    <button title="채팅 숨기기" onClick={() => setChatVisible(false)} className="p-1.5 rounded text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"><MessageSquareOff size={15} /></button>
+                    {hideChat && <button title="채팅 숨기기" onClick={hideChat} className="p-1.5 rounded text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"><MessageSquareOff size={15} /></button>}
                   </div>
                   <div className="flex-1 flex items-center justify-center p-6 text-center text-sm text-slate-500">
                     <div>
@@ -362,7 +381,7 @@ function Channel({ liveId }: { liveId: string }) {
                   </div>
                 </>
               ) : (
-                <LiveChat onHide={() => setChatVisible(false)} />
+                <LiveChat onHide={hideChat} />
               )}
             </aside>
           )}
@@ -370,15 +389,15 @@ function Channel({ liveId }: { liveId: string }) {
       </div>
 
       {/* 토스트 */}
-      {toast && <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-sm px-4 py-2.5 rounded-full shadow-xl">{toast}</div>}
+      {toast && <div role="status" className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-sm px-4 py-2.5 rounded-full shadow-xl">{toast}</div>}
 
       {/* 그리드 설치 안내 (⑦-7-5) */}
       {gridModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setGridModal(false)}>
-          <div className="bg-white dark:bg-[#181a20] rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden" onClick={(e) => e.stopPropagation()}>
+          <div role="dialog" aria-modal="true" aria-label={gridInstalled ? '그리드 설정' : '그리드로 고화질 시청하기'} className="bg-white dark:bg-[#181a20] rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between px-6 pt-5">
               <div className="flex items-center gap-2 text-lg font-bold text-slate-900 dark:text-white"><Wifi size={20} className="text-blue-500" /> {gridInstalled ? '그리드 설정' : '그리드로 고화질 시청하기'}</div>
-              <button onClick={() => setGridModal(false)} className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"><X size={18} /></button>
+              <button onClick={() => setGridModal(false)} aria-label="닫기" className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"><X size={18} /></button>
             </div>
             <div className="px-6 py-4 space-y-4 text-sm">
               {!gridInstalled && (
@@ -426,6 +445,11 @@ function IconBtn({ children, title, onClick }: { children: React.ReactNode; titl
   return <button title={title} onClick={onClick} className="p-1.5 rounded hover:bg-white/15 transition-colors">{children}</button>;
 }
 function Menu({ title, children, onClose }: { title: string; children: React.ReactNode; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
   return (
     <>
       <div className="fixed inset-0 z-10" onClick={onClose} />

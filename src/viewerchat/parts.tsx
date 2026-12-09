@@ -1,12 +1,15 @@
 // 채팅 패널의 작은 화면 조각 모음 — 뱃지 · 본문 · 탭 · 헤더 · 토글 · 공지 · 투표 · 메시지 · 후원 카드 · 모달 셸 등.
 // 상태와 처리 로직은 LiveChat.tsx가 들고, 여기 컴포넌트는 props로 받은 값만 그린다 (공지 수정 중 상태만 NoticeBar가 직접 가진다).
-// 모달 · 토스트는 portal로 document.body에 붙인다.
+// 모달 · 토스트는 portal로 시청 셸(ViewerShell) 바깥 div에 붙인다 — body에 붙이면 셸의 .dark 밖이라 다크 테마에서도 밝게 나온다.
 
 import React from 'react';
 import { createPortal } from 'react-dom';
 import type { Badge, ChatLine, Grade, Poll } from './types';
 import { BADGE_LABEL, donoTier, won } from './channels';
 import { tokenize, stripEmotes, type Token } from './emotes';
+
+/** portal을 붙일 곳 — 시청 셸(ViewerShell)의 바깥 div(.dark가 붙는 곳), 없으면 body */
+export const portalRoot = () => document.getElementById('viewer-shell-root') ?? document.body;
 
 /* ── 뱃지 ── */
 const BADGE_VAR: Record<Badge['c'], string> = {
@@ -121,9 +124,14 @@ export function ControlBar({ children }: { children: React.ReactNode }) {
 export function NoticeBar({ notice, canEdit, onSave, onRemove }: {
   notice: string; canEdit: boolean; onSave: (v: string) => void; onRemove: () => void;
 }) {
-  const [editing, setEditing] = React.useState(false);
+  const [editingRaw, setEditing] = React.useState(false);
+  // 매니저를 끄면(canEdit=false) 수정 칸도 닫는다 — 남아 있으면 매니저가 아닌데도 저장할 수 있었다.
+  const editing = editingRaw && canEdit;
+  React.useEffect(() => { if (!canEdit) setEditing(false); }, [canEdit]);
   const [draft, setDraft] = React.useState(notice);
   React.useEffect(() => { setDraft(notice); }, [notice]);
+  // 빈 칸으로 저장하면 공지 바가 말없이 사라지므로, 빈 값은 저장하지 않고 수정만 닫는다.
+  const save = () => { if (draft.trim()) onSave(draft); else setDraft(notice); setEditing(false); };
 
   return (
     <div className="flex items-start gap-1.5 px-2.5 py-2 border-b border-chat-line bg-chat-accent-soft shrink-0">
@@ -131,9 +139,9 @@ export function NoticeBar({ notice, canEdit, onSave, onRemove }: {
       {editing ? (
         <>
           <input autoFocus value={draft} onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') { onSave(draft); setEditing(false); } if (e.key === 'Escape') setEditing(false); }}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) save(); if (e.key === 'Escape') setEditing(false); }}
             className="flex-1 min-w-0 bg-chat-panel border border-chat-line rounded px-1.5 py-0.5 text-[12px] text-chat-ink focus:outline-none" />
-          <button onClick={() => { onSave(draft); setEditing(false); }} className="shrink-0 text-[11px] font-bold text-chat-accent">저장</button>
+          <button onClick={save} className="shrink-0 text-[11px] font-bold text-chat-accent">저장</button>
         </>
       ) : (
         <>
@@ -302,8 +310,8 @@ export function GradeSelect({ value, onChange, options }: { value: Grade; onChan
 /* ── 토스트 (portal) ── */
 export function Toast({ msg }: { msg: string }) {
   return createPortal(
-    <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[80] rounded-lg bg-slate-900 px-4 py-2.5 text-[13px] text-white shadow-xl">{msg}</div>,
-    document.body,
+    <div role="status" className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[80] rounded-lg bg-slate-900 px-4 py-2.5 text-[13px] text-white shadow-xl">{msg}</div>,
+    portalRoot(),
   );
 }
 
@@ -311,18 +319,24 @@ export function Toast({ msg }: { msg: string }) {
 export function Modal({ title, children, onClose, footer }: {
   title: string; children: React.ReactNode; onClose: () => void; footer?: React.ReactNode;
 }) {
+  // Esc로 닫기
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
   return createPortal(
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/45 p-4" onClick={onClose}>
-      <div className="w-full max-w-sm rounded-chat bg-chat-panel shadow-2xl border border-chat-line" onClick={(e) => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" aria-label={title} className="w-full max-w-sm rounded-chat bg-chat-panel shadow-2xl border border-chat-line" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between px-4 py-2.5 border-b border-chat-line">
           <h3 className="text-[13px] font-bold text-chat-ink">{title}</h3>
-          <button onClick={onClose} className="text-chat-ink-3 hover:text-chat-ink">✕</button>
+          <button onClick={onClose} aria-label="닫기" className="text-chat-ink-3 hover:text-chat-ink">✕</button>
         </div>
         <div className="p-4 max-h-[60vh] overflow-y-auto">{children}</div>
         {footer && <div className="flex justify-end gap-2 px-4 py-2.5 border-t border-chat-line">{footer}</div>}
       </div>
     </div>,
-    document.body,
+    portalRoot(),
   );
 }
 

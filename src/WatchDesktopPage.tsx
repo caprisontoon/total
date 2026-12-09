@@ -65,7 +65,7 @@ export default function WatchDesktopPage() {
           </div>
         </div>
         <div className="flex items-center gap-4">
-          <button className="relative text-slate-400 hover:text-white"><Bell size={17} /><span className="absolute -top-1 -right-1 bg-red-500 text-white text-[9px] rounded-full w-3.5 h-3.5 flex items-center justify-center">3</span></button>
+          <button aria-label="알림" className="relative text-slate-400 hover:text-white"><Bell size={17} /><span className="absolute -top-1 -right-1 bg-red-500 text-white text-[9px] rounded-full w-3.5 h-3.5 flex items-center justify-center">3</span></button>
           <span className="flex items-center gap-1.5 text-[12px]" style={{ color: ACCENT }}><Coins size={14} /> {ME.cash}</span>
           <div className="w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-bold text-[#062631]" style={{ background: ACCENT }}>투</div>
           <div className="flex items-center gap-2 text-slate-500 ml-1"><span className="w-3 h-0.5 bg-slate-500" /><span className="w-2.5 h-2.5 border border-slate-500" /><span className="hover:text-red-400 cursor-pointer">✕</span></div>
@@ -89,7 +89,8 @@ export default function WatchDesktopPage() {
         </div>
 
         <div className="flex-1 min-w-0 flex flex-col">
-          {room !== null ? <LiveRoom live={LIVES[room]} onBack={() => setRoom(null)} onPick={setRoom} />
+          {/* key=방 번호: 다른 방으로 바꾸면 랭킹 탭 같은 방 안 상태를 새로 시작한다 */}
+          {room !== null ? <React.Fragment key={room}><LiveRoom live={LIVES[room]} onBack={() => setRoom(null)} onPick={setRoom} /></React.Fragment>
             : nav === 'home' ? <HomeGrid onOpen={setRoom} />
             : nav === 'follow' ? <FollowList onOpen={setRoom} />
             : nav === 'explore' ? <ExploreView />
@@ -207,7 +208,7 @@ function LiveRoom({ live, onBack, onPick }: { live: Live; onBack: () => void; on
                   <span className="absolute bottom-1 left-1 text-[9px] text-white/90 bg-black/50 px-1 rounded">{l.creator}</span>
                 </button>
               ))}
-              <button className="w-28 aspect-video rounded-lg border border-dashed border-slate-700 text-slate-500 flex items-center justify-center hover:text-cyan-400"><Plus size={18} /></button>
+              <button aria-label="다중 시청 추가" className="w-28 aspect-video rounded-lg border border-dashed border-slate-700 text-slate-500 flex items-center justify-center hover:text-cyan-400"><Plus size={18} /></button>
             </div>
           </div>
         </div>
@@ -231,7 +232,7 @@ function LiveRoom({ live, onBack, onPick }: { live: Live; onBack: () => void; on
           </div>
           <div className="p-2 border-t border-slate-800 flex items-center gap-2">
             {/* [서버 연결] 실서버: 채팅 전송(웹소켓 / POST /lives/{id}/chat) — 지금은 입력해도 보내지지 않는다. */}
-            <Smile size={16} className="text-slate-500" /><input placeholder="채팅 입력" className="flex-1 bg-black/30 rounded-full px-3 py-1.5 text-[12px] outline-none placeholder:text-slate-600" /><button style={{ color: ACCENT }}><Send size={16} /></button>
+            <Smile size={16} className="text-slate-500" /><input placeholder="채팅 입력" className="flex-1 bg-black/30 rounded-full px-3 py-1.5 text-[12px] outline-none placeholder:text-slate-600" /><button aria-label="보내기" style={{ color: ACCENT }}><Send size={16} /></button>
           </div>
         </div>
         {/* ranking (엑셀) */}

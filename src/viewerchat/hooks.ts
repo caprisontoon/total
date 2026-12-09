@@ -127,13 +127,15 @@ export function useChatFeed(opts: FeedOptions) {
   return { chId, setChId, channel, state, states, push, patch, pushJudged };
 }
 
-/** 하단 고정 / 앵커 노출 판정 */
-export function useAutoScroll(dep: unknown) {
+/** 하단 고정 / 앵커 노출 판정
+ *  pending('+N')은 새로 붙은 메시지 수다 — 차단 · 삭제처럼 목록이 줄거나 걸러지기만 한 변경은 세지 않는다. */
+export function useAutoScroll<T>(items: readonly T[]) {
   const ref = useRef<HTMLDivElement>(null);
   const [atBottom, setAtBottom] = useState(true);
   const [pending, setPending] = useState(0);
   const atBottomRef = useRef(true);
   atBottomRef.current = atBottom;
+  const prevRef = useRef(items);
 
   const onScroll = useCallback(() => {
     const el = ref.current;
@@ -144,17 +146,23 @@ export function useAutoScroll(dep: unknown) {
   }, []);
 
   useEffect(() => {
+    const prev = prevRef.current;
+    prevRef.current = items;
     const el = ref.current;
     if (!el) return;
     if (atBottomRef.current) {
       el.scrollTop = el.scrollHeight;
       setPending(0);
     } else {
-      setPending((n) => n + 1);
+      // 이전 목록의 마지막 메시지 뒤에 붙은 개수만 센다 (이전 마지막이 없으면 = 목록이 통째로 바뀜 → 세지 않음)
+      const last = prev[prev.length - 1];
+      const at = last === undefined ? -1 : items.lastIndexOf(last);
+      const added = at < 0 ? 0 : items.length - 1 - at;
+      if (added > 0) setPending((n) => n + added);
     }
-    // dep(메시지 배열)이 바뀔 때만 동작한다
+    // items(메시지 배열)이 바뀔 때만 동작한다
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dep]);
+  }, [items]);
 
   const toBottom = useCallback(() => {
     const el = ref.current;

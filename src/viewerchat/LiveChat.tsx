@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import {
   ChannelTabs, ChatHeader, ControlBar, Toggle, NoticeBar, PollBox, MessageItem,
-  SystemMessage, DonationCard, ScrollAnchor, Gate, GradeSelect, Toast,
+  SystemMessage, DonationCard, ScrollAnchor, Gate, GradeSelect, Toast, portalRoot,
 } from './parts';
 import { ProfileCardModal, ReportModal, BlockListModal, PollEditorModal, CashModal } from './modals';
 import { liveApi } from '../api/live';
@@ -13,7 +13,7 @@ import type { ChatUser, Grade, Poll } from './types';
 
 // 라이브 채팅 패널 — 채팅 프로토타입 이식본.
 // 바깥 aside 컨테이너(폭/테두리/높이)는 ChannelPage가 그대로 들고 있고, 이 컴포넌트는 그 안을 채운다.
-// 모달 · 토스트 · 팝아웃은 portal로 body에 붙여 aside 클리핑을 피한다.
+// 모달 · 토스트 · 팝아웃은 portal로 셸 바깥 div(parts.tsx portalRoot)에 붙여 aside 클리핑을 피한다.
 // 신고 · 차단 · 공지 · 투표 · 후원 · 메시지 삭제 등은 모두 이 패널 state만 바꾸는 흉내다 (각 자리의 [서버 연결] 주석 참고).
 
 // 채널 목록 — 모듈이 처음 읽힐 때 한 번만 받아 둔다 (원래 모듈 상수였던 것과 같은 참조).
@@ -59,10 +59,14 @@ export default function LiveChat({ onHide }: { onHide?: () => void }) {
     import('./stickers').then((m) => setStickers(m.STICKERS));
   }, [emoteOpen, stickers.length]);
 
+  // 이전 타이머를 지워야 같은 문구를 연달아 띄웠을 때 앞 타이머가 뒤 토스트를 일찍 지우지 않는다. 언마운트 때도 정리한다.
+  const toastTimer = useRef<number | undefined>(undefined);
   const showToast = useCallback((m: string) => {
     setToast(m);
-    window.setTimeout(() => setToast((cur) => (cur === m ? '' : cur)), 2200);
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(''), 2200);
   }, []);
+  useEffect(() => () => window.clearTimeout(toastTimer.current), []);
 
   /* 차단한 유저의 메시지는 숨긴다 */
   const lines = useMemo(
@@ -71,12 +75,15 @@ export default function LiveChat({ onHide }: { onHide?: () => void }) {
   );
   const scroll = useAutoScroll(lines);
 
-  /* c 키로 입력창 포커스 */
+  /* c 키로 입력창 포커스
+     - 모달(aria-modal)이 열려 있으면 동작하지 않는다 (모달 뒤 입력창으로 포커스가 빠지지 않게)
+     - 한글 자판에서는 e.key가 'ㅊ'이라 물리 키(e.code)도 본다 */
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
-      if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
-      if (e.key === 'c' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return;
+      if (e.isComposing || document.querySelector('[aria-modal="true"]')) return;
+      if ((e.key === 'c' || (e.code === 'KeyC' && !e.shiftKey)) && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
         inputRef.current?.focus();
       }
@@ -95,14 +102,22 @@ export default function LiveChat({ onHide }: { onHide?: () => void }) {
       : null;
 
   // [서버 연결] 실서버: POST /chat/:channelId/messages (소켓 전송) — 지금은 화면 클린봇 판정 후 내 목록에만 넣는다
+  // 저속모드로 입력창이 disabled 되면 포커스를 잃으므로, 입력창에서 보냈다면 쿨다운이 끝날 때 다시 포커스를 준다.
+  const refocusAfterCooldown = useRef(false);
   const send = () => {
     const text = input.trim();
     if (!text || frozen || cooling) return;
     pushJudged(chId, { uid: ME.uid, nick: ME.nick, color: ME.color, badge: ME.badge, text, mine: true });
     setInput('');
     setEmoteOpen(false);
+    refocusAfterCooldown.current = slow && document.activeElement === inputRef.current;
     slowMode.start();
   };
+  useEffect(() => {
+    if (cooling || frozen || !refocusAfterCooldown.current) return;
+    refocusAfterCooldown.current = false;
+    inputRef.current?.focus();
+  }, [cooling, frozen]);
 
   /* 모더레이션 */
   const nickOf = useCallback(
@@ -174,10 +189,11 @@ export default function LiveChat({ onHide }: { onHide?: () => void }) {
       </ControlBar>
 
       {/* [서버 연결] 실서버: 공지 수정 PUT /chat/:channelId/notice, 삭제 DELETE /chat/:channelId/notice — 지금은 이 채널 state만 바꾼다 (메시지 '공지' 고정도 같음) */}
+      {/* key=채널: 탭을 바꾸면 공지 수정 중 상태를 버린다 (남아 있으면 다른 채널 공지를 고치게 됨) */}
       {state.notice && (
-        <NoticeBar notice={state.notice} canEdit={mod}
+        <React.Fragment key={chId}><NoticeBar notice={state.notice} canEdit={mod}
           onSave={(v) => patch(chId, (s) => ({ ...s, notice: v }))}
-          onRemove={() => { patch(chId, (s) => ({ ...s, notice: null })); showToast('공지를 삭제했습니다'); }} />
+          onRemove={() => { patch(chId, (s) => ({ ...s, notice: null })); showToast('공지를 삭제했습니다'); }} /></React.Fragment>
       )}
 
       {state.poll && (
@@ -220,7 +236,7 @@ export default function LiveChat({ onHide }: { onHide?: () => void }) {
             {stickers.length === 0
               ? <span className="col-span-7 py-3 text-center text-[11px] text-chat-ink-3">이모티콘 불러오는 중…</span>
               : stickers.map((s) => (
-                <button key={s.name} title={`:${s.name}:`} onClick={() => setInput((v) => `${v}:${s.name}:`)}
+                <button key={s.name} title={`:${s.name}:`} onClick={() => setInput((v) => (`${v}:${s.name}:`.length > 100 ? v : `${v}:${s.name}:`))}
                   className="rounded hover:bg-chat-panel-3 p-0.5">
                   <img src={s.src} alt={s.name} className="w-full aspect-square" />
                 </button>
@@ -235,7 +251,7 @@ export default function LiveChat({ onHide }: { onHide?: () => void }) {
             className="shrink-0 rounded-md px-1.5 py-1 text-[15px] hover:bg-chat-panel-2">💰</button>
           <input
             ref={inputRef} value={input} onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') send(); }}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) send(); }}
             maxLength={100} disabled={frozen || cooling} placeholder="채팅 입력 (c)"
             className="min-w-0 flex-1 rounded-full border border-chat-line bg-chat-panel-2 px-3 py-1.5 text-[13px] text-chat-ink placeholder:text-chat-ink-3 focus:outline-none focus:border-chat-accent disabled:opacity-50" />
           <span className="shrink-0 w-11 text-right text-[10px] tabular-nums text-chat-ink-3">{input.length}/100</span>
@@ -324,10 +340,10 @@ function PopoutWindow({ children, onClose }: { children: React.ReactNode; onClos
       <div onPointerDown={(e) => { drag.current = { dx: e.clientX - pos.x, dy: e.clientY - pos.y }; }}
         className="flex cursor-move items-center gap-2 border-b border-chat-line bg-chat-panel-2 px-3 py-1.5">
         <span className="text-[11.5px] font-bold text-chat-ink-2">채팅 (분리됨)</span>
-        <button onClick={onClose} className="ml-auto text-[12px] text-chat-ink-3 hover:text-chat-ink">✕</button>
+        <button onClick={onClose} aria-label="원위치로 복귀" className="ml-auto text-[12px] text-chat-ink-3 hover:text-chat-ink">✕</button>
       </div>
       <div className="flex-1 min-h-0">{children}</div>
     </div>,
-    document.body,
+    portalRoot(),
   );
 }
