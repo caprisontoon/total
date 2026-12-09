@@ -55,7 +55,7 @@ export function ToolsSheet({ chat, go, back, close, toast }: SheetProps) {
     <Sheet title="시청자와 소통하기" onBack={back} sub="방송 중 손이 있는 곳에서 바로 시작합니다">
       <Row label="투표 시작" value={chat.poll && !chat.poll.closed ? '진행 중' : '시청자의 의견을 받습니다'} onClick={() => go({ kind: 'pollEditor' })} />
       <Row label="Q&A" value={chat.qna.open ? `진행 중 · 질문 ${chat.qna.questions.filter((q) => !q.answered).length}` : '시청자 질문에 실시간으로 답합니다'} onClick={() => go({ kind: 'qna' })} />
-      <Row label={chat.policy.notice.on ? '공지 끄기' : '공지 켜기'} value={chat.policy.notice.text ? `"${chat.policy.notice.text.slice(0, 18)}…"` : '내용 없음'}
+      <Row label={chat.policy.notice.on ? '공지 끄기' : '공지 켜기'} value={chat.policy.notice.text ? `"${chat.policy.notice.text.slice(0, 18)}${chat.policy.notice.text.length > 18 ? '…' : ''}"` : '내용 없음'}
         onClick={() => { if (!chat.policy.notice.text) { go({ kind: 'notice' }); return; } chat.setPolicy({ notice: { ...chat.policy.notice, on: !chat.policy.notice.on } }, { kind: '공지', detail: chat.policy.notice.on ? '끔' : '켬' }); toast(chat.policy.notice.on ? '공지를 내렸습니다' : '공지를 올렸습니다'); close(); }} />
       <Row label="고정 메시지" value={chat.pinned ? '고정 중 · 해제' : '메시지 위에서 📌'} onClick={() => { if (chat.pinned) { chat.pin(null); toast('고정을 해제했습니다'); } close(); }} />
     </Sheet>
@@ -166,7 +166,7 @@ export function BannedSheet({ chat, back, toast }: SheetProps) {
       footer={<Btn full tone="blue" disabled={!dirty} onClick={() => { chat.setPolicy({ bannedWords: words, replacement: rep }, { kind: '금칙어', detail: `${words.length}개 · 대체 "${rep}"` }); toast('금칙어를 저장했습니다 · 바로 적용'); back(); }}>저장하기</Btn>}>
       <div className="px-3.5 pt-3">
         <div className="flex items-center gap-2">
-          <input value={w} onChange={(e) => setW(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') add(); }} placeholder="차단할 단어 (2~5자)" className="flex-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-[13px]" />
+          <input value={w} onChange={(e) => setW(e.target.value)} onKeyDown={(e) => { if (e.nativeEvent.isComposing) return; if (e.key === 'Enter') add(); }} placeholder="차단할 단어 (2~5자)" className="flex-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-[13px]" />
           <Btn onClick={add} disabled={w.trim().length < 2 || w.trim().length > 5 || words.length >= BANNED_MAX}>추가</Btn>
         </div>
         <div className="mt-1 flex items-center justify-between text-[11px] text-slate-400"><span>{w.trim() && (w.trim().length < 2 || w.trim().length > 5) ? <span className="text-rose-500">2~5글자만 등록할 수 있어요</span> : '최대 200개까지 등록할 수 있어요'}</span><span className="tabular-nums">{words.length}/{BANNED_MAX}</span></div>
@@ -251,14 +251,16 @@ export function UserSheet({ chat, back, toast, uid }: SheetProps & { uid: string
   const [reason, setReason] = useState('');
   const [toSec, setToSec] = useState(300);
   const act = (kind: SanctionKind, sec?: number, label?: string) => { chat.sanction(uid, kind, { sec, reason: reason.trim() || undefined }); toast(`${u.nick} 님 ${label ?? kind}`); if (kind !== 'mute' && kind !== 'mod') back(); };
-  const joinedDays = Math.max(0, Math.round((Date.now() - new Date(u.joinedAt).getTime()) / 864e5));
+  // 가입일을 모르는 사용자(가입일 '—')는 경과일을 계산하지 않는다(NaN일 방지)
+  const joinedMs = new Date(u.joinedAt).getTime();
+  const joinedDays = Number.isNaN(joinedMs) ? null : Math.max(0, Math.round((Date.now() - joinedMs) / 864e5));
   return (
-    <Sheet title={u.nick} onBack={back} sub={`${ROLE_LABEL[u.role]} · 가입 ${u.joinedAt} (${joinedDays}일)`}>
+    <Sheet title={u.nick} onBack={back} sub={`${ROLE_LABEL[u.role]} · 가입 ${u.joinedAt}${joinedDays !== null ? ` (${joinedDays}일)` : ''}`}>
       <div className="px-3.5 pt-3 pb-2 flex items-center gap-3">
         <div className="w-11 h-11 rounded-full text-white flex items-center justify-center text-[13px] font-bold shrink-0" style={{ background: u.color }}>{u.nick.slice(0, 2)}</div>
         <div className="min-w-0 text-[12px] text-slate-500 space-y-0.5">
           <div><RoleBadge role={u.role} top={chat.top3.has(uid)} />{u.followedDays !== undefined ? `팔로우 ${u.followedDays}일` : '미팔로우'}{u.subMonths !== undefined && ` · 구독 ${u.subMonths}개월`}</div>
-          <div>이 방송 채팅 <b className="text-slate-700 dark:text-slate-200 tabular-nums">{hist.filter((m) => m.type === 'chat').length}</b>건 · XP <b className="text-slate-700 dark:text-slate-200 tabular-nums">{xp}</b>{joinedDays < 2 && <Chip tone="amber" title="가입 2일 미만">신규 계정</Chip>}</div>
+          <div>이 방송 채팅 <b className="text-slate-700 dark:text-slate-200 tabular-nums">{hist.filter((m) => m.type === 'chat').length}</b>건 · XP <b className="text-slate-700 dark:text-slate-200 tabular-nums">{xp}</b>{joinedDays !== null && joinedDays < 2 && <Chip tone="amber" title="가입 2일 미만">신규 계정</Chip>}</div>
         </div>
       </div>
       {active.length > 0 && (
@@ -384,7 +386,7 @@ export function StaffSheet({ chat, back, toast }: SheetProps) {
   };
   return (
     <Sheet title="매니저 채팅" onBack={back} sub="시청자에게 보이지 않는 운영진 대화"
-      footer={<div className="flex items-center gap-1.5"><input value={t} onChange={(e) => setT(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && t.trim()) { chat.sendStaff(t.trim()); setT(''); } }} placeholder="매니저에게 메시지" className="flex-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-[13px]" /><Btn tone="blue" disabled={!t.trim()} onClick={() => { chat.sendStaff(t.trim()); setT(''); }}>보내기</Btn><Btn onClick={save} disabled={!chat.staff.length} title="제재 근거 · 인수인계용으로 내려받기"><Download size={14} /></Btn></div>}>
+      footer={<div className="flex items-center gap-1.5"><input value={t} onChange={(e) => setT(e.target.value)} onKeyDown={(e) => { if (e.nativeEvent.isComposing) return; if (e.key === 'Enter' && t.trim()) { chat.sendStaff(t.trim()); setT(''); } }} placeholder="매니저에게 메시지" className="flex-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-[13px]" /><Btn tone="blue" disabled={!t.trim()} onClick={() => { chat.sendStaff(t.trim()); setT(''); }}>보내기</Btn><Btn onClick={save} disabled={!chat.staff.length} title="제재 근거 · 인수인계용으로 내려받기"><Download size={14} /></Btn></div>}>
       {chat.staff.length === 0 ? <p className="p-4 text-[12.5px] text-slate-400">아직 대화가 없습니다. 제재 근거나 인수인계 메모를 남기면 저장할 수 있어요.</p> : chat.staff.map((s) => <div key={s.id} className="px-3.5 py-1.5 text-[13px]"><span className="text-[11px] text-slate-400 tabular-nums mr-1.5">{fmtT(s.ts)}</span><b className="text-emerald-700 dark:text-emerald-300">{s.by}</b><span className="text-slate-400 mx-1">·</span>{s.text}</div>)}
     </Sheet>
   );
@@ -419,7 +421,9 @@ export function ManageSheet({ chat, back, toast }: SheetProps) {
   // [서버 연결] 실서버: GET /chat/sanctions/export.csv — 지금은 이 창의 제재 목록으로 브라우저에서 CSV를 만든다.
   const download = () => {
     const rows = [['종류', '대상', '적용 시각', '적용자', '사유'], ...chat.allSanctions.map((s) => [s.kind, userOf(s.uid).nick, fmtDT(s.at), s.by, s.reason ?? ''])];
-    const url = URL.createObjectURL(new Blob(['﻿' + rows.map((r) => r.join(',')).join('\n')], { type: 'text/csv;charset=utf-8' }));
+    // 칸에 쉼표 · 따옴표 · 줄바꿈이 있으면(사유는 사용자가 쓰는 값) 따옴표로 감싸 열이 깨지지 않게 한다
+    const cell = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+    const url = URL.createObjectURL(new Blob(['﻿' + rows.map((r) => r.map(cell).join(',')).join('\n')], { type: 'text/csv;charset=utf-8' }));
     const a = document.createElement('a'); a.href = url; a.download = 'toonation-chat-sanctions.csv'; a.style.display = 'none'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 0);
     toast('제재 내역을 내려받았습니다');
   };
@@ -427,7 +431,7 @@ export function ManageSheet({ chat, back, toast }: SheetProps) {
     <Sheet title="채팅 관리" onBack={back} sub="메시지를 찾지 않고도 아이디로 바로 조치합니다">
       <div className="flex gap-1 px-3.5 pt-3">{(['ban', 'kick', 'mod', 'blacklist'] as const).map((t) => <button key={t} onClick={() => setTab(t)} className={`flex-1 px-1 py-1.5 rounded-md text-[11.5px] font-bold ${tab === t ? 'bg-slate-800 dark:bg-white text-white dark:text-slate-900' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}`}>{ { ban: '채팅금지', kick: '강제퇴장', mod: '매니저', blacklist: '블랙리스트' }[t] }</button>)}</div>
       <div className="px-3.5 py-3 flex items-center gap-1.5">
-        <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') apply(); }} placeholder="아이디, 닉네임" className="flex-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-[13px]" />
+        <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.nativeEvent.isComposing) return; if (e.key === 'Enter') apply(); }} placeholder="아이디, 닉네임" className="flex-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-[13px]" />
         <Btn tone={tab === 'blacklist' ? 'red' : 'blue'} onClick={apply} disabled={!q.trim()}>적용</Btn>
       </div>
       {q.trim() && !match && <p className="px-3.5 -mt-1 pb-2 text-[11px] text-rose-500">일치하는 사용자가 없습니다</p>}

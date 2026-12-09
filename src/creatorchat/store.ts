@@ -45,6 +45,7 @@ function judgeHold(text: string, kind: string | undefined, policy: Policy): Chat
 function passesGate(uid: string, policy: Policy, now: number): boolean {
   const u = userOf(uid);
   if (u.role === 'mod') return true; // 매니저는 게이트 예외
+  if (u.subMonths !== undefined) return true; // 구독자도 예외 — 참여 자격 안내('매니저 · 구독자는 어떤 설정이든 채팅할 수 있어요')와 맞춘다
   if (policy.participation === 'follower' && u.followedDays === undefined && u.role !== 'sub') return false;
   if (policy.participation === 'follower' && policy.followerMinMin > 0 && (u.followedDays ?? 0) * 1440 < policy.followerMinMin) return false;
   if (policy.participation === 'sub' && u.subMonths === undefined) return false;
@@ -54,6 +55,9 @@ function passesGate(uid: string, policy: Policy, now: number): boolean {
   }
   return true;
 }
+
+// 제재 종류 → 운영 로그 종류 (제재할 때와 해제할 때 같은 종류로 남긴다)
+const SANCTION_LOG_KIND: Record<SanctionKind, LogKind> = { timeout: '타임아웃', hide: '숨기기', ban: '채팅금지', kick: '강제퇴장', blacklist: '블랙리스트', mute: '음소거', mod: '매니저' };
 
 const EMOTE_ONLY_RE = /^[\p{Emoji}\p{Emoji_Presentation}\s]+$/u;
 
@@ -77,7 +81,8 @@ type Snap = {
   rev: number;
   at: number;
   mine: ChatMsg[]; deleted: string[]; approved: string[]; pinnedId: string | null;
-  sanctions: Sanction[]; policy: Policy; log: LogEntry[]; poll: Poll | null; qna: QnA;
+  sanctions: Sanction[]; /** 해제한 제재 ID — 추가만 하는 병합에서 해제한 제재가 다른 창에서 되살아나지 않게 함께 보낸다 */ revoked: string[];
+  policy: Policy; log: LogEntry[]; poll: Poll | null; qna: QnA;
   staff: { id: string; by: string; text: string; ts: number }[]; clearedBefore: number;
 };
 
@@ -88,6 +93,7 @@ export function useCreatorChat(channelId: string, active: boolean) {
   const [approved, setApproved] = useState<Set<string>>(new Set());
   const [pinnedId, setPinnedId] = useState<string | null>(null);
   const [sanctions, setSanctions] = useState<Sanction[]>([]);
+  const [revoked, setRevoked] = useState<Set<string>>(new Set());
   const [policy, setPolicyState] = useState<Policy>(DEFAULT_POLICY);
   const [view, setViewState] = useState<MyView>(DEFAULT_VIEW);
   // 초기 운영 로그 — 목업은 '몇 분 전'만 들고 있어 마운트 시각 기준으로 at을 계산한다.
@@ -107,6 +113,10 @@ export function useCreatorChat(channelId: string, active: boolean) {
 
   const lastSlot = useRef(-1);
   const policyRef = useRef(policy); policyRef.current = policy;
+  // 동작 함수가 지금 값을 읽을 때 쓴다(setState updater 안에서 부작용을 일으키지 않기 위해)
+  const pollRef = useRef(poll); pollRef.current = poll;
+  const sanctionsRef = useRef(sanctions); sanctionsRef.current = sanctions;
+  const revokedRef = useRef(revoked); revokedRef.current = revoked;
   const bc = useRef<BroadcastChannel | null>(null);
   // 'hello'에 답할 때 마운트 시점 클로저가 아니라 지금 상태를 보내야 한다
   const snapRef = useRef<Snap | null>(null);
@@ -138,12 +148,22 @@ export function useCreatorChat(channelId: string, active: boolean) {
 
   /* Q&A가 열려 있으면 물음표 메시지를 질문 큐로 */
   // [서버 연결] 실서버: 질문 이벤트 구독(서버가 분류) — 지금은 피드 마지막 메시지의 물음표 · 어미로 판단한다.
+  // 지난번에 살펴본 피드 시각 — 한 번에 여러 슬롯이 들어와도(탭이 백그라운드였다 돌아올 때 등) 사이의 질문을 놓치지 않게 새로 들어온 것을 모두 본다.
+  // 세션을 열 때는 그 순간 피드의 마지막 메시지부터 본다(예전 질문을 한꺼번에 끌어오지 않도록).
+  const qnaSeenTs = useRef(0);
   useEffect(() => {
     if (!qna.open) return;
     const last = feed[feed.length - 1];
-    if (last && last.type === 'chat' && !last.held && /\?|나요|까요/.test(last.text) && !qna.questions.some((q) => q.id === last.id)) {
-      setQna((q) => ({ ...q, questions: [...q.questions, { id: last.id, uid: last.uid, text: last.text, answered: false }] }));
-    }
+    qnaSeenTs.current = last ? last.ts - 1 : 0;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [qna.open]);
+  useEffect(() => {
+    if (!qna.open) return;
+    const fresh = feed.filter((m) => m.ts > qnaSeenTs.current);
+    if (!fresh.length) return;
+    qnaSeenTs.current = fresh[fresh.length - 1].ts;
+    const add = fresh.filter((m) => m.type === 'chat' && !m.held && /\?|나요|까요/.test(m.text) && !qna.questions.some((q) => q.id === m.id));
+    if (add.length) setQna((q) => ({ ...q, questions: [...q.questions, ...add.filter((m) => !q.questions.some((x) => x.id === m.id)).map((m) => ({ id: m.id, uid: m.uid, text: m.text, answered: false }))] }));
   }, [feed, qna.open, qna.questions]);
 
   /* 동기화 — 크리에이터가 바꾼 상태를 스냅샷으로 보낸다 */
@@ -151,8 +171,8 @@ export function useCreatorChat(channelId: string, active: boolean) {
   // 새 창은 'hello'를 보내고, 이미 열린 창이 지금 스냅샷으로 답한다. 목록형은 합치고, 객체형은 리비전이 큰 쪽을 따른다.
   // [서버 연결] 실서버: 각 창이 채팅 서버에 붙어 같은 이벤트를 받으므로 이 동기화는 필요 없어진다.
   const snap = useMemo<Snap>(() => ({
-    rev, at: Date.now(), mine, deleted: [...deleted], approved: [...approved], pinnedId, sanctions, policy, log, poll, qna, staff, clearedBefore,
-  }), [rev, mine, deleted, approved, pinnedId, sanctions, policy, log, poll, qna, staff, clearedBefore]);
+    rev, at: Date.now(), mine, deleted: [...deleted], approved: [...approved], pinnedId, sanctions, revoked: [...revoked], policy, log, poll, qna, staff, clearedBefore,
+  }), [rev, mine, deleted, approved, pinnedId, sanctions, revoked, policy, log, poll, qna, staff, clearedBefore]);
   snapRef.current = snap;
   useEffect(() => {
     if (typeof BroadcastChannel === 'undefined') return;
@@ -172,7 +192,15 @@ export function useCreatorChat(channelId: string, active: boolean) {
       setMine((m) => mergeById(m, s.mine, (x) => x.ts));
       setDeleted((x) => mergeSet(x, s.deleted));
       setApproved((x) => mergeSet(x, s.approved));
-      setSanctions((x) => mergeById(x, s.sanctions, (y) => y.at));
+      // 제재 — 어느 창에서든 해제한 ID는 받지도 남기지도 않는다
+      const incRevoked = s.revoked ?? [];
+      setRevoked((x) => mergeSet(x, incRevoked));
+      setSanctions((x) => {
+        const gone = new Set([...revokedRef.current, ...incRevoked]);
+        const merged = mergeById(x, s.sanctions.filter((y) => !gone.has(y.id)), (y) => y.at);
+        const kept = merged.filter((y) => !gone.has(y.id));
+        return kept.length === merged.length ? merged : kept;
+      });
       setLog((x) => mergeById(x, s.log, (y) => y.at));
       setStaff((x) => mergeById(x, s.staff, (y) => y.ts));
       setClearedBefore((c) => Math.max(c, s.clearedBefore));
@@ -219,17 +247,28 @@ export function useCreatorChat(channelId: string, active: boolean) {
   }, [addLog, bump]);
   // [서버 연결] 실서버: POST /chat/sanctions (매니저 임명은 POST /channel/staff) — 지금은 제재 목록에만 넣는다.
   const sanction = useCallback((uid: string, kind: SanctionKind, opts?: { sec?: number; reason?: string }) => {
+    // 같은 사용자에게 같은 종류의 제재가 이미 걸려 있으면 — 타임아웃은 새 시간으로 바꾸고, 나머지는 겹쳐 쌓지 않는다(연타 방지)
+    const nowMs = Date.now();
+    const dup = sanctionsRef.current.filter((y) => y.uid === uid && y.kind === kind && (!y.until || y.until > nowMs));
+    if (dup.length && kind !== 'timeout') return dup[0];
     const s: Sanction = { id: nid('s'), uid, kind, until: opts?.sec ? Date.now() + opts.sec * 1000 : undefined, by: ME.nick, at: Date.now(), reason: opts?.reason };
-    setSanctions((x) => [...x, s]);
-    const kindLabel: Record<SanctionKind, LogKind> = { timeout: '타임아웃', hide: '숨기기', ban: '채팅금지', kick: '강제퇴장', blacklist: '블랙리스트', mute: '음소거', mod: '매니저' };
+    if (dup.length) {
+      const ids = new Set(dup.map((y) => y.id));
+      setRevoked((r) => new Set([...r, ...ids]));
+      setSanctions((x) => [...x.filter((y) => !ids.has(y.id)), s]);
+    } else setSanctions((x) => [...x, s]);
     const dur = opts?.sec ? (opts.sec >= 3600 ? `${opts.sec / 3600}시간` : opts.sec >= 60 ? `${opts.sec / 60}분` : `${opts.sec}초`) : '영구';
-    addLog(kindLabel[kind], userOf(uid).nick, [kind === 'timeout' ? dur : '', opts?.reason ?? ''].filter(Boolean).join(' · '));
+    addLog(SANCTION_LOG_KIND[kind], userOf(uid).nick, [kind === 'timeout' ? dur : '', opts?.reason ?? ''].filter(Boolean).join(' · '));
     bump();
     return s;
   }, [addLog, bump]);
   // [서버 연결] 실서버: DELETE /chat/sanctions/:id — 지금은 제재 목록에서만 뺀다.
   const unsanction = useCallback((id: string) => {
-    setSanctions((x) => { const s = x.find((y) => y.id === id); if (s) addLog(s.kind === 'mod' ? '매니저' : '채팅 모드', userOf(s.uid).nick, `${s.kind} 해제`); return x.filter((y) => y.id !== id); });
+    // 로그는 updater 밖에서 남긴다(StrictMode에서 updater가 두 번 돌아 로그가 2건 쌓이지 않게). 로그 종류는 제재 종류를 따른다.
+    const s = sanctionsRef.current.find((y) => y.id === id);
+    if (s) addLog(SANCTION_LOG_KIND[s.kind], userOf(s.uid).nick, `${s.kind} 해제`);
+    setSanctions((x) => x.filter((y) => y.id !== id));
+    setRevoked((r) => (r.has(id) ? r : new Set(r).add(id)));
     bump();
   }, [addLog, bump]);
   // [서버 연결] 실서버: PUT /chat/policy — 지금은 로컬 정책만 바꾼다(다음에 들어오는 메시지부터 적용).
@@ -242,23 +281,29 @@ export function useCreatorChat(channelId: string, active: boolean) {
   const setView = useCallback((patch: Partial<MyView>) => setViewState((v) => ({ ...v, ...patch })), []);
   // [서버 연결] 실서버: POST /chat/clear — 지금은 이 시각 이전 메시지를 화면에서 숨긴다.
   const clear = useCallback(() => { setClearedBefore(Date.now()); addLog('초기화', '채팅', '전체 메시지 지움'); bump(); }, [addLog, bump]);
+  // 창(패널)이 사라질 때 남은 리액션 타이머 정리
+  const reactTimers = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+  useEffect(() => () => { for (const t of reactTimers.current) clearTimeout(t); reactTimers.current.clear(); }, []);
   // [서버 연결] 실서버: POST /chat/reactions — 지금은 내 화면에 1.8초 떠오르는 효과만 보여 준다.
   const react = useCallback((emoji: string) => {
     const r = { id: nid('r'), emoji, x: 10 + Math.random() * 80 };
     setReactions((x) => [...x, r]);
-    setTimeout(() => setReactions((x) => x.filter((y) => y.id !== r.id)), 1800);
+    const t = setTimeout(() => { reactTimers.current.delete(t); setReactions((x) => x.filter((y) => y.id !== r.id)); }, 1800);
+    reactTimers.current.add(t);
   }, []);
   // [서버 연결] 실서버: POST /chat/polls · POST /chat/polls/:id/close · Q&A는 PUT /chat/qna, POST /chat/qna/:id/answer — 지금은 로컬 상태만 바꾼다.
   const startPoll = useCallback((question: string, options: string[]) => { setPoll({ question, options: options.map((label) => ({ label, votes: 0 })), closed: false }); addLog('투표', '투표', `시작 · "${question}"`); bump(); }, [addLog, bump]);
   const endPoll = useCallback(() => {
-    setPoll((p) => {
-      if (!p) return p;
+    // 결과 공지 · 로그는 updater 밖에서 한 번만 만든다(StrictMode에서 updater가 두 번 돌아 2건씩 쌓이지 않게).
+    const p = pollRef.current;
+    if (p) {
       const total = p.options.reduce((a, o) => a + o.votes, 0);
       const win = [...p.options].sort((a, b) => b.votes - a.votes)[0];
-      setMine((x) => [...x, { id: nid('c'), uid: ME.uid, ts: Date.now(), type: 'notice', text: `🗳️ 투표 결과 — "${win.label}" ${total ? Math.round((win.votes / total) * 100) : 0}% (총 ${total}표)` }]);
+      const notice: ChatMsg = { id: nid('c'), uid: ME.uid, ts: Date.now(), type: 'notice', text: `🗳️ 투표 결과 — "${win.label}" ${total ? Math.round((win.votes / total) * 100) : 0}% (총 ${total}표)` };
+      setMine((x) => [...x, notice]);
       addLog('투표', '투표', `종료 · "${p.question}"`);
-      return { ...p, closed: true };
-    });
+      setPoll((cur) => (cur ? { ...cur, closed: true } : cur));
+    }
     bump();
   }, [addLog, bump]);
   const toggleQna = useCallback((open: boolean) => { setQna((q) => (open ? { open: true, questions: q.questions } : { open: false, questions: q.questions.filter((x) => x.answered) })); bump(); }, [bump]);

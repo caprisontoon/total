@@ -11,7 +11,11 @@ import { useCreatorChat } from './creatorchat/store';
 export default function ChatPopupPage() {
   const [params] = useSearchParams();
   const channelId = params.get('channel') || 'ym'; // [서버 연결] 기본값 'ym'은 데모 채널 — 실서버에서는 로그인한 채널 ID
-  const status = (params.get('status') as ChatStatus) || 'live';
+  // 주소의 status가 알려진 값이 아니면(빈 값 · 오타) 기본값 'live'로 본다.
+  const rawStatus = params.get('status');
+  const status: ChatStatus = rawStatus === 'offline' || rawStatus === 'preparing' || rawStatus === 'live' || rawStatus === 'suspended' ? rawStatus : 'live';
+  // 시청자 수는 본창(방송 관리)과 같은 상태별 목업 값 — 라이브 1204 · 일시중단 1180 · 그 밖 0
+  const viewers = status === 'live' ? 1204 : status === 'suspended' ? 1180 : 0;
   useEffect(() => { document.title = '실시간 채팅 — 투네이션 방송 관리'; }, []);
   const chat = useCreatorChat(channelId, status !== 'offline');
 
@@ -22,9 +26,9 @@ export default function ChatPopupPage() {
         <span className="text-xs font-bold">투네이션 방송 관리 · 채팅 창</span>
         <span className="ml-auto text-[10px] text-slate-400">본창과 실시간 동기화</span>
       </div>
-      {/* [서버 연결] 시청자 수 1204는 고정값 — 실서버: 실시간 시청자 수 구독 */}
+      {/* [서버 연결] 시청자 수는 상태별 고정값 — 실서버: 실시간 시청자 수 구독 */}
       <div className="flex-1 min-h-0">
-        <CreatorChat chat={chat} status={status} viewers={1204} variant="popup" />
+        <CreatorChat chat={chat} status={status} viewers={viewers} variant="popup" />
       </div>
     </div>
   );

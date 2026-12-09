@@ -179,7 +179,7 @@ export function MsgRow({ m, view, top, hidden, onPin, onDelete, onMore, onNick, 
         <div className="absolute right-1.5 top-0.5 hidden group-hover/msg:flex group-focus-within/msg:flex items-center gap-0.5 bg-white dark:bg-slate-800 rounded-md shadow-sm border border-slate-200 dark:border-slate-700">
           <button title={pinned ? '고정 해제' : '고정'} onClick={onPin} className={`p-1 ${pinned ? 'text-blue-500' : 'text-slate-400 hover:text-blue-500'}`}><Pin size={12} /></button>
           <button title="삭제" onClick={onDelete} className="p-1 text-slate-400 hover:text-rose-500"><Trash2 size={12} /></button>
-          <button title="더보기 — 채널로 이동 · 타임아웃 · 숨기기 · 차단" onClick={(e) => onMore(e.currentTarget)} className="p-1 text-slate-400 hover:text-slate-800 dark:hover:text-white"><MoreVertical size={12} /></button>
+          <button data-msg-more title="더보기 — 채널로 이동 · 타임아웃 · 숨기기 · 차단" onClick={(e) => onMore(e.currentTarget)} className="p-1 text-slate-400 hover:text-slate-800 dark:hover:text-white"><MoreVertical size={12} /></button>
         </div>
       )}
     </div>

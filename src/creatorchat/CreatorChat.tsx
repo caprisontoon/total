@@ -32,7 +32,10 @@ export default function CreatorChat({ chat, status, viewers, variant = 'inline',
   const back = useCallback(() => { setStack((st) => { const prev = st[st.length - 1]; setSheet(prev ?? { kind: 'none' }); return st.slice(0, -1); }); }, []);
   const closeAll = () => { setSheet({ kind: 'none' }); setStack([]); };
   const [toastMsg, setToastMsg] = useState('');
-  const toast = useCallback((m: string) => { setToastMsg(m); window.setTimeout(() => setToastMsg((c) => (c === m ? '' : c)), 2200); }, []);
+  const toastTimers = useRef<Set<number>>(new Set());
+  const toast = useCallback((m: string) => { setToastMsg(m); const t = window.setTimeout(() => { toastTimers.current.delete(t); setToastMsg((c) => (c === m ? '' : c)); }, 2200); toastTimers.current.add(t); }, []);
+  // 패널이 사라질 때(팝업을 닫는 순간 등) 남은 토스트 타이머 정리
+  useEffect(() => () => { for (const t of toastTimers.current) window.clearTimeout(t); toastTimers.current.clear(); }, []);
 
   /* 입력 */
   const [input, setInput] = useState('');
@@ -45,6 +48,23 @@ export default function CreatorChat({ chat, status, viewers, variant = 'inline',
   const [noticeOpen, setNoticeOpen] = useState(true);
   const [ctx, setCtx] = useState<{ m: ChatMsg; top: number } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const viewBtnRef = useRef<HTMLButtonElement>(null);
+  const viewMenuRef = useRef<HTMLDivElement>(null);
+  const ctxRef = useRef<HTMLDivElement>(null);
+  // 보기 메뉴 · 메시지 ⋮ 메뉴는 마우스를 떼는 것 말고도 Esc · 바깥 누르기로 닫는다(키보드 · 터치)
+  useEffect(() => {
+    if (!viewMenu && !ctx) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setViewMenu(false); setCtx(null); } };
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (viewMenu && !viewMenuRef.current?.contains(t) && !viewBtnRef.current?.contains(t)) setViewMenu(false);
+      // ⋮ 버튼을 다시 누르는 경우는 그 버튼의 onClick이 메뉴 위치를 새로 정한다
+      if (ctx && !ctxRef.current?.contains(t) && !(t instanceof Element && t.closest('[data-msg-more]'))) setCtx(null);
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('pointerdown', onDown);
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('pointerdown', onDown); };
+  }, [viewMenu, ctx]);
   const listRef = useRef<HTMLDivElement>(null);
   const feedWrapRef = useRef<HTMLDivElement>(null);
 
@@ -54,13 +74,16 @@ export default function CreatorChat({ chat, status, viewers, variant = 'inline',
   const [unseen, setUnseen] = useState(0);
   const [dividerId, setDividerId] = useState<string | null>(null);
   const lastLenRef = useRef(0);
+  // 지난번 목록의 마지막 메시지 — 피드가 상한(300개)에 닿아 길이가 그대로여도 새로 들어온 개수를 셀 수 있게 한다
+  const lastIdRef = useRef<string | null>(null);
   const paused = !atBottom || (chat.view.hoverPause && hoverPaused);
   useEffect(() => {
     const el = listRef.current; if (!el) return;
     // 스크롤 위치를 DOM에서 직접 다시 읽는다 — 상태가 한 렌더 늦을 수 있어서
     const domAtBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
     const pausedNow = !domAtBottom || (chat.view.hoverPause && hoverPaused);
-    const added = chat.visible.length - lastLenRef.current;
+    const lastIdx = lastIdRef.current ? chat.visible.findIndex((m) => m.id === lastIdRef.current) : -1;
+    const added = lastIdx >= 0 ? chat.visible.length - 1 - lastIdx : chat.visible.length - lastLenRef.current;
     if (added > 0) {
       if (pausedNow) {
         setUnseen((u) => u + added);
@@ -71,13 +94,15 @@ export default function CreatorChat({ chat, status, viewers, variant = 'inline',
       } else { el.scrollTop = el.scrollHeight; setUnseen(0); }
     }
     lastLenRef.current = chat.visible.length;
+    lastIdRef.current = chat.visible[chat.visible.length - 1]?.id ?? null;
   }, [chat.visible, paused, hoverPaused, chat.view.hoverPause]);
   const onScroll = () => { const el = listRef.current; if (!el) return; const b = el.scrollHeight - el.scrollTop - el.clientHeight < 40; setAtBottom(b); if (b) setUnseen(0); };
   const jump = () => { const el = listRef.current; if (el) el.scrollTop = el.scrollHeight; setAtBottom(true); setUnseen(0); };
 
   /* c 키 포커스 (SOOP placeholder 규칙) */
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { const t = e.target as HTMLElement | null; if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return; if (e.key === 'c' && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); inputRef.current?.focus(); } };
+    // 버튼 · 링크 · 편집 가능한 요소에 포커스가 있을 때와, 입력칸이 꺼져 있을 때(오프라인)는 키를 가로채지 않는다
+    const onKey = (e: KeyboardEvent) => { const t = e.target as HTMLElement | null; if (t && (/^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(t.tagName) || t.isContentEditable)) return; const el = inputRef.current; if (!el || el.disabled) return; if (e.key === 'c' && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); el.focus(); } };
     window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
   }, []);
 
@@ -93,15 +118,17 @@ export default function CreatorChat({ chat, status, viewers, variant = 'inline',
   const runCommand = (line: string): boolean => {
     const [cmd, ...rest] = line.slice(1).trim().split(/\s+/); const arg = rest.join(' ');
     const onoff = (s: string) => s === 'on';
+    // 숫자 인자 — 숫자가 아니거나 0 이하면 기본값을 쓴다(NaN이 들어가 영구 타임아웃 · 'NaN분'이 되지 않게)
+    const posNum = (s: string | undefined, def: number) => { const n = Number(s); return s && Number.isFinite(n) && n > 0 ? n : def; };
     switch (cmd) {
       case 'clear': chat.clear(); toast('채팅을 초기화했습니다'); return true;
       case 'unpin': chat.pin(null); toast('고정을 해제했습니다'); return true;
-      case 'pin': { const m = [...chat.visible].reverse().find((x) => x.type === 'chat' && x.text.includes(arg)); if (m) { chat.pin(m); toast('메시지를 고정했습니다'); } else toast('일치하는 메시지가 없습니다'); return true; }
-      case 'slow': { const [o, s] = rest; const v = onoff(o) ? Number(s || 5) : 0; chat.setPolicy({ slowSec: v }, { kind: '채팅 모드', detail: `/slow → ${v}초` }); toast(v ? `슬로우 모드 ${v}초` : '슬로우 모드 끔'); return true; }
-      case 'followonly': { const [o, mnt] = rest; chat.setPolicy({ participation: onoff(o) ? 'follower' : 'all', followerMinMin: Number(mnt || 0) }, { kind: '채팅 모드', detail: `/followonly ${o}` }); toast(onoff(o) ? '팔로워 전용' : '전체 참여'); return true; }
+      case 'pin': { const m = arg ? [...chat.visible].reverse().find((x) => x.type === 'chat' && x.text.includes(arg)) : undefined; /* 인자가 없으면 아무 메시지나 고정하지 않는다 */ if (m) { chat.pin(m); toast('메시지를 고정했습니다'); } else toast('일치하는 메시지가 없습니다'); return true; }
+      case 'slow': { const [o, s] = rest; const v = onoff(o) ? posNum(s, 5) : 0; chat.setPolicy({ slowSec: v }, { kind: '채팅 모드', detail: `/slow → ${v}초` }); toast(v ? `슬로우 모드 ${v}초` : '슬로우 모드 끔'); return true; }
+      case 'followonly': { const [o, mnt] = rest; chat.setPolicy({ participation: onoff(o) ? 'follower' : 'all', followerMinMin: posNum(mnt, 0) }, { kind: '채팅 모드', detail: `/followonly ${o}` }); toast(onoff(o) ? '팔로워 전용' : '전체 참여'); return true; }
       case 'subonly': chat.setPolicy({ participation: onoff(rest[0]) ? 'sub' : 'all' }, { kind: '채팅 모드', detail: `/subonly ${rest[0]}` }); toast(onoff(rest[0]) ? '구독자 전용' : '전체 참여'); return true;
       case 'emoteonly': chat.setPolicy({ emoteOnly: onoff(rest[0]) }, { kind: '채팅 모드', detail: `/emoteonly ${rest[0]}` }); toast(`이모티콘 전용 ${onoff(rest[0]) ? '켬' : '끔'}`); return true;
-      case 'notice': chat.setPolicy({ notice: { on: true, text: arg } }, { kind: '공지', detail: `켬 · "${arg.slice(0, 20)}"` }); toast('공지를 올렸습니다'); return true;
+      case 'notice': if (!arg) { go({ kind: 'notice' }); return true; } /* 내용이 없으면 빈 공지를 켜지 않고 공지 편집으로 */ chat.setPolicy({ notice: { on: true, text: arg } }, { kind: '공지', detail: `켬 · "${arg.slice(0, 20)}"` }); toast('공지를 올렸습니다'); return true;
       case 'poll': { const [q, ...o] = arg.split('|').map((s) => s.trim()).filter(Boolean); if (q && o.length >= 2) { chat.startPoll(q, o); toast('투표를 시작했습니다'); } else toast('형식: /poll 질문 | 항목1 | 항목2'); return true; }
       case 'polldelete': chat.endPoll(); toast('투표를 종료했습니다'); return true;
       case 'qna': chat.toggleQna(onoff(rest[0])); toast(`Q&A ${onoff(rest[0]) ? '시작' : '종료'}`); return true;
@@ -110,8 +137,8 @@ export default function CreatorChat({ chat, status, viewers, variant = 'inline',
       case 'user': { const u = findUser(rest[0] ?? ''); if (u) go({ kind: 'user', uid: u.uid }); else toast('사용자를 찾을 수 없습니다'); return true; }
       case 'ban': case 'unban': case 'timeout': case 'hide': case 'kick': case 'mod': case 'unmod': {
         const u = findUser(rest[0] ?? ''); if (!u) { toast('사용자를 찾을 수 없습니다'); return true; }
-        if (cmd === 'unban' || cmd === 'unmod') { const s = chat.sanctionOf(u.uid, cmd === 'unban' ? 'blacklist' : 'mod')[0] ?? chat.sanctionOf(u.uid, 'ban')[0]; if (s) chat.unsanction(s.id); toast(`${u.nick} ${cmd === 'unban' ? '차단 해제' : '매니저 해임'}`); return true; }
-        if (cmd === 'timeout') { const min = Number(rest[1] || 5); chat.sanction(u.uid, 'timeout', { sec: min * 60, reason: rest.slice(2).join(' ') || undefined }); toast(`${u.nick} 타임아웃 ${min}분`); return true; }
+        if (cmd === 'unban' || cmd === 'unmod') { const s = cmd === 'unban' ? chat.sanctionOf(u.uid, 'blacklist')[0] ?? chat.sanctionOf(u.uid, 'ban')[0] : chat.sanctionOf(u.uid, 'mod')[0]; /* 해임은 매니저만 — 채팅금지로 넘어가지 않게 */ if (s) chat.unsanction(s.id); toast(`${u.nick} ${cmd === 'unban' ? '차단 해제' : '매니저 해임'}`); return true; }
+        if (cmd === 'timeout') { const min = posNum(rest[1], 5); chat.sanction(u.uid, 'timeout', { sec: min * 60, reason: rest.slice(2).join(' ') || undefined }); toast(`${u.nick} 타임아웃 ${min}분`); return true; }
         const map = { ban: 'blacklist', hide: 'hide', kick: 'kick', mod: 'mod' } as const;
         chat.sanction(u.uid, map[cmd], { reason: rest.slice(1).join(' ') || undefined }); toast(`${u.nick} ${ { ban: '차단', hide: '숨김', kick: '강제퇴장', mod: '매니저 임명' }[cmd] }`); return true;
       }
@@ -164,16 +191,16 @@ export default function CreatorChat({ chat, status, viewers, variant = 'inline',
   })();
 
   return (
-    <div className="flex flex-col h-full min-h-0 bg-white dark:bg-[#181a20] text-slate-800 dark:text-slate-200">
+    <div className="relative flex flex-col h-full min-h-0 bg-white dark:bg-[#181a20] text-slate-800 dark:text-slate-200">
       {/* ── 헤더 : 표시 모드 · 시청자 · 참가자 · 메뉴 · 분리 ── */}
       <div className="flex items-center gap-1.5 px-2.5 py-2 border-b border-slate-200 dark:border-slate-800 shrink-0">
         <div className="relative">
           {/* 필터가 켜져 있다는 사실을 라벨로 상시 노출 (YT §1-1) */}
-          <button onClick={() => setViewMenu((v) => !v)} className="flex items-center gap-1 px-2 py-1 rounded-md text-[13px] font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <button ref={viewBtnRef} onClick={() => setViewMenu((v) => !v)} aria-expanded={viewMenu} aria-haspopup="menu" className="flex items-center gap-1 px-2 py-1 rounded-md text-[13px] font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800">
             {p.view === 'filtered' ? '주요 채팅' : '실시간 채팅'} <ChevronDown size={13} className="text-slate-400" />
           </button>
           {viewMenu && (
-            <div className="absolute left-0 top-full mt-1 z-30 w-64 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-xl p-1" onMouseLeave={() => setViewMenu(false)}>
+            <div ref={viewMenuRef} className="absolute left-0 top-full mt-1 z-30 w-64 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-xl p-1" onMouseLeave={() => setViewMenu(false)}>
               {([['filtered', '주요 채팅', '스팸일 수 있는 메시지 등 일부가 표시되지 않을 수 있습니다.'], ['all', '실시간 채팅', '모든 메시지가 표시됩니다.']] as const).map(([v, l, d]) => (
                 <button key={v} onClick={() => { chat.setPolicy({ view: v }); setViewMenu(false); }} className={`w-full text-left rounded-md px-2.5 py-2 hover:bg-slate-50 dark:hover:bg-slate-700 ${p.view === v ? 'bg-blue-50 dark:bg-blue-900/30' : ''}`}>
                   <div className="text-[13px] font-bold">{l}</div><div className="text-[11px] text-slate-500">{d}</div>
@@ -249,7 +276,7 @@ export default function CreatorChat({ chat, status, viewers, variant = 'inline',
                     <MsgRow m={m} view={chat.view} top={p.leaderboard && chat.top3.has(m.uid)} hidden={hiddenUids.has(m.uid)} pinned={chat.pinned?.id === m.id}
                       onPin={() => { if (chat.pinned?.id === m.id) { chat.pin(null); toast('고정 해제'); } else { chat.pin(m); toast('상단에 고정했습니다'); } }}
                       onDelete={() => { chat.remove(m); toast('삭제했습니다'); }}
-                      onMore={(el) => { const wrap = feedWrapRef.current?.getBoundingClientRect(); const r = el.getBoundingClientRect(); setCtx({ m, top: wrap ? Math.min(r.bottom - wrap.top + 4, wrap.height - 200) : 40 }); }}
+                      onMore={(el) => { const wrap = feedWrapRef.current?.getBoundingClientRect(); const r = el.getBoundingClientRect(); setCtx({ m, top: wrap ? Math.max(0, Math.min(r.bottom - wrap.top + 4, wrap.height - 200)) : 40 }); }}
                       onNick={() => go({ kind: 'user', uid: m.uid })} />
                   </React.Fragment>
                 ))}
@@ -263,7 +290,7 @@ export default function CreatorChat({ chat, status, viewers, variant = 'inline',
               )}
               {/* 메시지 ⋮ — 사람에 대한 처분은 여기서 (YT §4-1 순서: 확인 먼저) */}
               {ctx && (
-                <div className="absolute right-2 z-30 w-52 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-xl p-1 text-[12.5px]" style={{ top: ctx.top }} onMouseLeave={() => setCtx(null)}>
+                <div ref={ctxRef} className="absolute right-2 z-30 w-52 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-xl p-1 text-[12.5px]" style={{ top: ctx.top }} onMouseLeave={() => setCtx(null)}>
                   <div className="px-2.5 py-1 text-[11px] text-slate-400 truncate"><b style={{ color: userOf(ctx.m.uid).color }}>{userOf(ctx.m.uid).nick}</b> · {ctx.m.text}</div>
                   {[
                     ['채널로 이동 ↗', () => toast(`${userOf(ctx.m.uid).nick} 님 채널을 새 탭으로 엽니다`)],
@@ -300,7 +327,7 @@ export default function CreatorChat({ chat, status, viewers, variant = 'inline',
         {/* ── 입력 ── */}
         <div className="shrink-0 border-t border-slate-200 dark:border-slate-800 p-2">
           {replyTo && (
-            <div className="mb-1.5 flex items-center gap-1.5 rounded-md bg-slate-50 dark:bg-slate-800/60 px-2 py-1 text-[11.5px]"><span className="text-slate-400">↩ 답장</span><b style={{ color: userOf(replyTo.uid).color }}>{userOf(replyTo.uid).nick}</b><span className="truncate text-slate-500">{replyTo.text}</span><button onClick={() => setReplyTo(null)} className="ml-auto text-slate-400"><X size={12} /></button></div>
+            <div className="mb-1.5 flex items-center gap-1.5 rounded-md bg-slate-50 dark:bg-slate-800/60 px-2 py-1 text-[11.5px]"><span className="text-slate-400">↩ 답장</span><b style={{ color: userOf(replyTo.uid).color }}>{userOf(replyTo.uid).nick}</b><span className="truncate text-slate-500">{replyTo.text}</span><button onClick={() => setReplyTo(null)} className="ml-auto text-slate-400" aria-label="답장 취소"><X size={12} /></button></div>
           )}
           {chat.view.quickEmotes && online && (
             <div className="mb-1.5 flex items-center gap-0.5 overflow-x-auto">{QUICK_EMOTES.map((e) => <button key={e} onClick={() => setInput((v) => v + e)} className="shrink-0 w-7 h-7 rounded-md text-[15px] hover:bg-slate-100 dark:hover:bg-slate-800">{e}</button>)}</div>
@@ -321,7 +348,7 @@ export default function CreatorChat({ chat, status, viewers, variant = 'inline',
             <div className="flex rounded-md bg-slate-100 dark:bg-slate-800 p-0.5 shrink-0" role="radiogroup" aria-label="메시지 종류">
               {(['chat', 'notice', 'warn'] as const).map((t) => <button key={t} role="radio" aria-checked={msgType === t} onClick={() => setMsgType(t)} title={t === 'chat' ? '일반 채팅' : t === 'notice' ? '운영 메시지 — 파란 띠로 구분' : '경고 메시지 — 빨간 띠로 구분'} className={`px-1.5 py-1 rounded text-[10.5px] font-bold ${msgType === t ? (t === 'warn' ? 'bg-rose-500 text-white' : t === 'notice' ? 'bg-blue-500 text-white' : 'bg-white dark:bg-slate-700 text-slate-800 dark:text-white shadow-sm') : 'text-slate-500'}`}>{t === 'chat' ? '일반' : t === 'notice' ? '운영' : '경고'}</button>)}
             </div>
-            <input ref={inputRef} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') submit(); if (e.key === 'Escape') { setReplyTo(null); setEmojiOpen(false); } }}
+            <input ref={inputRef} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.nativeEvent.isComposing) return; /* 한글 조합 중 Enter는 조합 확정용 */ if (e.key === 'Enter') submit(); if (e.key === 'Escape') { setReplyTo(null); setEmojiOpen(false); } }}
               disabled={!online} placeholder={online ? '채팅 입력 (c) · /명령어 · @멘션' : '방송 중에만 채팅할 수 있어요'}
               className="min-w-0 flex-1 rounded-full bg-slate-100 dark:bg-slate-800 px-3 py-1.5 text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50" />
             <IconBtn title="이모티콘" onClick={() => setEmojiOpen((v) => !v)} active={emojiOpen} disabled={!online} disabledReason="방송 중에만"><Smile size={16} /></IconBtn>

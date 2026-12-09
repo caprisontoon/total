@@ -12,8 +12,9 @@ export const creatorChatApi = {
   me: () => ME,
   /** 채팅 참여자(시청자) 목록 — 멘션 자동완성 · 사용자 검색용. 실서버: GET /chat/users?q= */
   users: () => USERS,
-  /** 사용자 한 명(사용자 카드). 모르는 uid는 uid를 닉네임으로 쓴 기본값을 돌려준다. 실서버: GET /chat/users/:uid */
-  user: (uid: string): ChatUser => USERS.find((u) => u.uid === uid) ?? { uid, nick: uid, color: '#64748b', role: 'viewer', joinedAt: '—' },
+  /** 사용자 한 명(사용자 카드). 내 계정(크리에이터)은 내 닉네임 · 색 · '크리에이터' 역할로, 모르는 uid는 uid를 닉네임으로 쓴 기본값을 돌려준다. 실서버: GET /chat/users/:uid */
+  user: (uid: string): ChatUser => USERS.find((u) => u.uid === uid)
+    ?? (uid === ME.uid ? { uid, nick: ME.nick, color: ME.color, role: 'creator', joinedAt: '—' } : { uid, nick: uid, color: '#64748b', role: 'viewer', joinedAt: '—' }),
   /** 가짜 채팅 · 후원 · 입장 · 구독 메시지 풀(슬롯 번호로 골라 피드를 만든다). 실서버: WebSocket /ws/chat/:channel 수신 메시지로 대체 */
   feedPool: () => POOL,
   /** 채널 채팅 정책(금칙어 · 공지 · 규칙 · 참여 자격 등) 기본값. 실서버: GET /chat/policy */

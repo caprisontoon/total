@@ -113,16 +113,39 @@ export default function BroadcastSettingsPage({ mode = 'manage' }: { mode?: Page
   const [reissueOpen, setReissueOpen] = useState(false);
   const [program, setProgram] = useState<Program>('obs');
   const [guideOpen, setGuideOpen] = useState(false);
+  // 재발급할 때마다 올려서, 이미 표시 중이어도 카운트다운을 처음부터 다시 시작하게 한다.
+  const [revealRound, setRevealRound] = useState(0);
   // 키 표시는 KEY_REVEAL_SEC초 뒤 자동으로 다시 가린다(어깨 너머 노출 · 방송 화면 유출 방지).
+  // 남은 초는 effect 안 지역 변수로 센다 — setState updater 안에서 다른 setState를 부르지 않기 위해(StrictMode에서 updater가 두 번 돈다).
   useEffect(() => {
     if (!revealed) return;
-    setRevealLeft(KEY_REVEAL_SEC);
-    const t = setInterval(() => setRevealLeft((s) => { if (s <= 1) { clearInterval(t); setRevealed(false); return 0; } return s - 1; }), 1000);
+    let left = KEY_REVEAL_SEC;
+    setRevealLeft(left);
+    const t = setInterval(() => {
+      left -= 1;
+      if (left <= 0) { clearInterval(t); setRevealLeft(0); setRevealed(false); } else setRevealLeft(left);
+    }, 1000);
     return () => clearInterval(t);
-  }, [revealed]);
-  const copy = (what: string, text: string) => { navigator.clipboard?.writeText(text).catch(() => {}); setCopied(what); setTimeout(() => setCopied(null), 1500); };
+  }, [revealed, revealRound]);
+  // '복사됨' 표시 타이머 — 연달아 복사하면 앞 타이머를 지워 뒤 표시가 일찍 사라지지 않게 한다.
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // 클립보드 쓰기가 성공했을 때만 '복사됨'으로 바꾼다(실패했는데 복사됐다고 안내하지 않도록).
+  const copy = (what: string, text: string) => {
+    navigator.clipboard?.writeText(text).then(() => {
+      setCopied(what);
+      if (copiedTimer.current) clearTimeout(copiedTimer.current);
+      copiedTimer.current = setTimeout(() => setCopied(null), 1500);
+    }).catch(() => {});
+  };
   // [서버 연결] 실서버: POST /broadcast/stream-key/reissue — 지금은 브라우저에서 새 키를 만들고 토스트만 띄운다.
-  const reissue = () => { setStreamKey(genKey()); setReissueOpen(false); setRevealed(true); toast('새 스트림키가 발급되었습니다. 기존 키는 즉시 무효화됐어요.'); };
+  const reissue = () => { setStreamKey(genKey()); setReissueOpen(false); setRevealed(true); setRevealRound((n) => n + 1); toast('새 스트림키가 발급되었습니다. 기존 키는 즉시 무효화됐어요.'); };
+  // 재발급 확인 창은 Esc로도 닫는다.
+  useEffect(() => {
+    if (!reissueOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setReissueOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [reissueOpen]);
 
   // OBS 프로필 다운로드 (#12 · KICK 유일 패턴) — 서버 · 키 · 권장 인코딩을 한 파일로.
   // 값을 읽고 옮겨 적게 하는 대신 파일 하나로 자동 적용시켜 진입 장벽을 낮춘다.
@@ -159,11 +182,25 @@ export default function BroadcastSettingsPage({ mode = 'manage' }: { mode?: Page
   const revert = () => setForm(saved);
   const addTag = () => { const t = tagInput.trim().replace(/^#/, ''); if (t && !form.tags.includes(t) && form.tags.length < MAX_TAGS) set('tags', [...form.tags, t]); setTagInput(''); };
   // [서버 연결] 실서버: POST /broadcast/thumbnail(이미지 업로드) — 지금은 브라우저 안 임시 URL로 미리보기만 한다.
-  const onThumb = (f?: File) => { if (!f) return; const url = URL.createObjectURL(f); set('thumb', url); };
+  // 만든 임시 URL은 편집 중(form) · 저장된(saved) 어느 쪽에서도 쓰지 않게 되면 해제하고, 화면을 떠날 때 모두 해제한다.
+  const thumbUrls = useRef<Set<string>>(new Set());
+  const onThumb = (f?: File) => { if (!f) return; const url = URL.createObjectURL(f); thumbUrls.current.add(url); set('thumb', url); };
+  useEffect(() => {
+    for (const u of thumbUrls.current) if (u !== form.thumb && u !== saved.thumb) { URL.revokeObjectURL(u); thumbUrls.current.delete(u); }
+  }, [form.thumb, saved.thumb]);
 
   // ── 토스트 · 섹션 이동 ──
   const [toastMsg, setToastMsg] = useState<string | null>(null);
-  const toast = (m: string) => { setToastMsg(m); setTimeout(() => setToastMsg(null), 2000); };
+  // 토스트 타이머 — 연달아 띄우면 앞 타이머를 지워 뒤 메시지가 일찍 사라지지 않게 한다.
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toast = (m: string) => { setToastMsg(m); if (toastTimer.current) clearTimeout(toastTimer.current); toastTimer.current = setTimeout(() => setToastMsg(null), 2000); };
+  // 화면을 떠날 때 남은 타이머 · 임시 URL 정리
+  useEffect(() => () => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    if (copiedTimer.current) clearTimeout(copiedTimer.current);
+    for (const u of thumbUrls.current) URL.revokeObjectURL(u);
+    thumbUrls.current.clear();
+  }, []);
   const secRefs = { connect: useRef<HTMLDivElement>(null), info: useRef<HTMLDivElement>(null), options: useRef<HTMLDivElement>(null), status: useRef<HTMLDivElement>(null) };
   const jump = (k: keyof typeof secRefs) => secRefs[k].current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
@@ -175,10 +212,14 @@ export default function BroadcastSettingsPage({ mode = 'manage' }: { mode?: Page
   const canReissue = state === 'offline';
 
   // 채팅 상태는 페이지가 소유 — 새 창으로 분리해 패널이 언마운트돼도 구독이 유지된다
-  const chat = useCreatorChat('ym', state !== 'offline' && form.chat !== 'off');
+  // 채팅 수신 여부도 저장된 값(saved)을 따른다 — '사용 안 함'을 고르기만 하고 저장하지 않았을 때 피드가 멈추지 않게.
+  // 방송 설정(settings) 화면에는 채팅 패널이 없으므로 피드를 받지 않는다.
+  const chat = useCreatorChat('ym', mode === 'manage' && state !== 'offline' && saved.chat !== 'off');
   // 방송 정보(3. 채팅 · 옵션)에 저장한 참여 범위 · 슬로우가 채팅 정책의 기본값이 된다.
   // 방송 중 채팅 패널의 '채널 조치'에서 바꾼 값은 이번 방송에만 적용되는 즉시 조정.
+  // 방송 설정 화면은 이 값을 다루지 않으므로 정책을 건드리지 않는다(열린 채팅 팝업에 스냅샷을 보내지 않도록).
   useEffect(() => {
+    if (mode !== 'manage') return;
     if (saved.chat === 'off') return;
     chat.setPolicy({ participation: saved.chat === 'follower' ? 'follower' : 'all', slowSec: saved.slow });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -359,19 +400,19 @@ export default function BroadcastSettingsPage({ mode = 'manage' }: { mode?: Page
               <Field label="태그" right={<span className="text-xs text-slate-400 tabular-nums">{form.tags.length}/{MAX_TAGS}</span>}>
                 <div className="flex flex-wrap items-center gap-1.5 min-h-[42px] px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 focus-within:ring-2 focus-within:ring-blue-500">
                   {form.tags.map((t) => (
-                    <span key={t} className="inline-flex items-center gap-1 pl-2.5 pr-1.5 py-1 rounded-full bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 text-xs font-bold">#{t}<button onClick={() => set('tags', form.tags.filter((x) => x !== t))} className="hover:text-red-500 rounded-full"><X size={12} /></button></span>
+                    <span key={t} className="inline-flex items-center gap-1 pl-2.5 pr-1.5 py-1 rounded-full bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 text-xs font-bold">#{t}<button onClick={() => set('tags', form.tags.filter((x) => x !== t))} className="hover:text-red-500 rounded-full" aria-label={`#${t} 태그 삭제`}><X size={12} /></button></span>
                   ))}
                   {form.tags.length < MAX_TAGS && (
-                    <input value={tagInput} onChange={(e) => setTagInput(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addTag(); } }} onBlur={addTag} placeholder={form.tags.length ? '태그 추가' : '태그 입력 후 Enter'} className="flex-1 min-w-[120px] bg-transparent text-sm px-1 py-1 outline-none text-slate-700 dark:text-slate-200 placeholder:text-slate-400" />
+                    <input value={tagInput} onChange={(e) => setTagInput(e.target.value)} onKeyDown={(e) => { if (e.nativeEvent.isComposing) return; /* 한글 조합 중 Enter는 조합 확정용이라 건너뛴다 */ if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addTag(); } }} onBlur={addTag} placeholder={form.tags.length ? '태그 추가' : '태그 입력 후 Enter'} className="flex-1 min-w-[120px] bg-transparent text-sm px-1 py-1 outline-none text-slate-700 dark:text-slate-200 placeholder:text-slate-400" />
                   )}
                 </div>
               </Field>
               <Field label="썸네일">
                 <div className="flex flex-col sm:flex-row gap-4">
-                  <button onClick={() => fileRef.current?.click()} className={`relative w-full sm:w-56 aspect-video rounded-xl overflow-hidden border-2 border-dashed flex items-center justify-center text-slate-400 hover:border-blue-400 hover:text-blue-500 transition-colors ${form.thumb ? 'border-transparent' : 'border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800'}`}>
-                    {form.thumb ? <img src={form.thumb} alt="" className="w-full h-full object-cover" /> : <div className="text-center"><Upload size={20} className="mx-auto mb-1" /><div className="text-xs font-semibold">이미지 업로드</div></div>}
+                  <button onClick={() => fileRef.current?.click()} aria-label="썸네일 이미지 업로드" className={`relative w-full sm:w-56 aspect-video rounded-xl overflow-hidden border-2 border-dashed flex items-center justify-center text-slate-400 hover:border-blue-400 hover:text-blue-500 transition-colors ${form.thumb ? 'border-transparent' : 'border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800'}`}>
+                    {form.thumb ? <img src={form.thumb} alt="썸네일" className="w-full h-full object-cover" /> : <div className="text-center"><Upload size={20} className="mx-auto mb-1" /><div className="text-xs font-semibold">이미지 업로드</div></div>}
                   </button>
-                  <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => onThumb(e.target.files?.[0])} />
+                  <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => { onThumb(e.target.files?.[0]); e.target.value = ''; /* 같은 파일을 다시 골라도 onChange가 일어나게 */ }} />
                   <div className="text-xs text-slate-500 space-y-1.5 self-center">
                     <p className="flex items-center gap-1.5"><ImageIcon size={13} /> 권장 1280×720 (16:9) · JPG/PNG</p>
                     <p className="flex items-center gap-1.5"><Monitor size={13} /> 미설정 시 방송 화면을 자동 캡처해 사용합니다</p>
@@ -454,7 +495,7 @@ export default function BroadcastSettingsPage({ mode = 'manage' }: { mode?: Page
               <div className="flex items-center justify-between text-xs text-slate-500 mb-1.5"><span>최근 비트레이트 (kbps · 36초)</span><span className="tabular-nums">{isOnAir ? `${curBitrate.toLocaleString()}` : '—'}</span></div>
               <div className="h-14 flex items-end gap-[3px] px-1 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 py-1.5">
                 {hist.map((v, i) => (
-                  <div key={i} className={`flex-1 rounded-sm transition-all ${v === 0 ? 'bg-slate-300 dark:bg-slate-600' : v < 4000 ? 'bg-amber-400' : 'bg-emerald-500'}`} style={{ height: `${Math.max(4, (v / 7000) * 100)}%` }} />
+                  <div key={i} className={`flex-1 rounded-sm transition-all ${v === 0 ? 'bg-slate-300 dark:bg-slate-600' : v < 4000 ? 'bg-amber-400' : 'bg-emerald-500'}`} style={{ height: `${Math.max(4, Math.min(100, (v / 7000) * 100))}%` }} />
                 ))}
               </div>
             </div>
@@ -487,7 +528,7 @@ export default function BroadcastSettingsPage({ mode = 'manage' }: { mode?: Page
             {previewOpen && (
               <div className="px-4 pb-4">
                 <div className="relative aspect-video rounded-xl overflow-hidden bg-gradient-to-br from-fuchsia-600 via-purple-700 to-indigo-800">
-                  {form.thumb ? <img src={form.thumb} alt="" className="absolute inset-0 w-full h-full object-cover" /> : <div className="absolute inset-0 flex flex-col items-center justify-center text-white/60"><Monitor size={22} /><span className="text-[10px] mt-1">자동 캡처</span></div>}
+                  {form.thumb ? <img src={form.thumb} alt="썸네일" className="absolute inset-0 w-full h-full object-cover" /> : <div className="absolute inset-0 flex flex-col items-center justify-center text-white/60"><Monitor size={22} /><span className="text-[10px] mt-1">자동 캡처</span></div>}
                   <div className="absolute top-2 left-2 flex items-center gap-1.5">
                     {isOnAir ? (
                       <>

@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { broadcastApi, type EndReason, type Session } from './api/broadcast';
 import {
   Calendar, Download, Info, ArrowUpDown, ArrowUp, ArrowDown, CheckCircle2, ExternalLink, Coins, Sparkles,
@@ -29,6 +29,12 @@ const END_META: Record<EndReason, { label: string; icon: any; cls: string; desc:
 };
 
 const PRESETS = [{ d: 7, label: '최근 7일' }, { d: 30, label: '최근 30일' }, { d: 90, label: '최근 90일' }];
+// 목업 기준 '오늘'(직접 지정 종료일 기본값과 같은 날). 최근 N일 = 오늘에서 N일 전 ~ 오늘 (기본값 2026-08-17 ~ 2026-09-16과 같은 셈법)
+// [서버 연결] 실서버에서는 실제 오늘 날짜로 계산한다.
+const MOCK_TODAY = '2026-09-16';
+const daysBefore = (ymd: string, n: number) => new Date(Date.parse(`${ymd}T00:00:00Z`) - n * 864e5).toISOString().slice(0, 10);
+// CSV 칸 — 쉼표 · 따옴표 · 줄바꿈이 있으면 따옴표로 감싸고 안의 따옴표는 두 번 쓴다
+const csvCell = (v: string | number) => { const t = String(v); return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
 
 // 회차 목록 열 정의 (#17 · KICK 패턴) — 열마다 1줄 정의 + 집계 기준. 용어집은 헤더에서 링크한다.
 const COL_DEFS: Record<string, string> = {
@@ -54,13 +60,16 @@ export default function BroadcastAnalyticsPage() {
   const [days, setDays] = useState(30);
   const [customOpen, setCustomOpen] = useState(false);
   const [from, setFrom] = useState('2026-08-17');
-  const [to, setTo] = useState('2026-09-16');
+  const [to, setTo] = useState(MOCK_TODAY);
   const [sortKey, setSortKey] = useState<'date' | 'viewers' | 'duration' | 'dono'>('date');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [selectedId, setSelectedId] = useState(SESSIONS[0].id);
   const [interval, setIntervalMin] = useState(5);
   const [toast, setToast] = useState<string | null>(null);
-  const say = (m: string) => { setToast(m); setTimeout(() => setToast(null), 2000); };
+  // 토스트 타이머 — 연달아 띄우면 앞 타이머를 지워 뒤 메시지가 일찍 사라지지 않게 하고, 화면을 떠날 때 정리한다.
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const say = (m: string) => { setToast(m); if (toastTimer.current) clearTimeout(toastTimer.current); toastTimer.current = setTimeout(() => setToast(null), 2000); };
+  useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
 
   // 기간 필터 (데모: 최근 N일 = 앞에서 N/15 회차 정도)
   // [서버 연결] 실서버: GET /analytics/sessions?from=&to= — 지금은 목록 앞에서 3/6/전체 회차를 잘라 기간을 흉내 낸다(직접 지정 날짜는 반영 안 됨).
@@ -87,19 +96,22 @@ export default function BroadcastAnalyticsPage() {
     watchMin: inRange.reduce((a, s) => a + Math.round(s.avg * s.durationMin), 0),
   }), [inRange]);
 
-  const sel = SESSIONS.find((s) => s.id === selectedId) ?? rows[0];
+  // 기간을 줄여 고른 회차가 목록에서 빠지면 목록 첫 행을 보여준다(목록에 없는 회차가 상세에 남지 않게).
+  const sel = rows.find((s) => s.id === selectedId) ?? rows[0];
   const toggleSort = (k: typeof sortKey) => { if (sortKey === k) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc')); else { setSortKey(k); setSortDir('desc'); } };
 
   // [서버 연결] 실서버: GET /analytics/sessions/export.csv?from=&to= — 지금은 화면에 보이는 행으로 브라우저에서 CSV를 만든다.
   const exportCsv = () => {
     const head = ['방송 일시', '제목', '카테고리', '방송 시간', '최고 동시 시청자', '평균 동시 시청자', '누적 시청자', '채팅 수', '후원 합계(원)', '후원 건수', '종료 사유'];
-    const body = rows.map((s) => [s.startedAt, `"${s.title.replace(/"/g, '""')}"`, s.category, fmtDur(s.durationMin), s.peak, s.avg, s.unique, s.chats, donoSum(s), s.donations.length, END_META[s.end].label]);
+    const body = rows.map((s) => [csvCell(s.startedAt), `"${s.title.replace(/"/g, '""')}"`, csvCell(s.category), fmtDur(s.durationMin), s.peak, s.avg, s.unique, s.chats, donoSum(s), s.donations.length, csvCell(END_META[s.end].label)]);
     const csv = '﻿' + [head, ...body].map((r) => r.join(',')).join('\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
     // 앵커를 DOM에 붙여야 download 속성(파일명)이 적용된다.
     // 파일명은 ASCII — 한글 파일명은 일부 브라우저에서 무시돼 확장자 없는 'download'로 저장된다(내용은 한글 유지).
     const a = document.createElement('a');
-    a.href = url; a.download = `toonation-broadcast-analytics_${from}_${to}.csv`; a.style.display = 'none';
+    // 파일명 기간 — 직접 지정이면 고른 날짜, 프리셋이면 그 기간(최근 N일)
+    const [fFrom, fTo] = customOpen ? [from, to] : [daysBefore(MOCK_TODAY, days), MOCK_TODAY];
+    a.href = url; a.download = `toonation-broadcast-analytics_${fFrom}_${fTo}.csv`; a.style.display = 'none';
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 0);
     say(`회차 ${rows.length}건을 CSV로 내보냈습니다`);
@@ -344,7 +356,7 @@ function ViewerChart({ s, interval, showDono }: { s: Session; interval: number; 
   for (const p of pts) { if (p.v === null) { if (cur.length) segments.push(cur); cur = []; } else cur.push({ t: p.t, v: p.v }); }
   if (cur.length) segments.push(cur);
 
-  const peak = pts.reduce((a, p) => ((p.v ?? -1) > (a?.v ?? -1) ? p : a), pts[0]) as { t: number; v: number };
+  const peak = pts.reduce((a, p) => ((p.v ?? -1) > (a?.v ?? -1) ? p : a), pts[0]) as { t: number; v: number | null } | undefined;
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => Math.round(yMax * f));
   const xTicks = Array.from({ length: 5 }, (_, i) => Math.round((s.durationMin / 4) * i));
 
@@ -398,12 +410,14 @@ function ViewerChart({ s, interval, showDono }: { s: Session; interval: number; 
             </g>
           );
         })}
-        {/* 피크만 선택적으로 직접 라벨 */}
+        {/* 피크만 선택적으로 직접 라벨 (모든 표본이 일시중단이면 피크가 없다) */}
+        {peak && peak.v !== null && (<>
         <circle cx={x(peak.t)} cy={y(peak.v)} r="4" className="fill-[#2a78d6] dark:fill-[#3987e5] stroke-white dark:stroke-[#15171c]" strokeWidth="2" />
         <text x={x(peak.t)} y={y(peak.v) - 9} textAnchor="middle" className="fill-slate-700 dark:fill-slate-200 text-[10px] font-bold" style={{ fontVariantNumeric: 'tabular-nums' }}>{nf(peak.v)}</text>
+        </>)}
         {/* 축 */}
         <line x1={PL} x2={W - PR} y1={H - PB} y2={H - PB} className="stroke-slate-300 dark:stroke-slate-600" strokeWidth="1" />
-        {xTicks.map((t) => <text key={t} x={x(t)} y={H - PB + 14} textAnchor="middle" className="fill-slate-400 text-[9px]" style={{ fontVariantNumeric: 'tabular-nums' }}>{fmtDur(t)}</text>)}
+        {xTicks.map((t, i) => <text key={i} x={x(t)} y={H - PB + 14} textAnchor="middle" className="fill-slate-400 text-[9px]" style={{ fontVariantNumeric: 'tabular-nums' }}>{fmtDur(t)}</text>)}
         {/* 크로스헤어 */}
         {hp && (
           <g>
@@ -525,7 +539,7 @@ function DonationTimeline({ s, interval }: { s: Session; interval: number }) {
 function Th({ children, onClick, active, dir, className = '', hint }: { children: React.ReactNode; onClick: () => void; active: boolean; dir: 'asc' | 'desc'; className?: string; hint?: string }) {
   const Icon = !active ? ArrowUpDown : dir === 'asc' ? ArrowUp : ArrowDown;
   return (
-    <th className={`py-2 px-1.5 font-semibold ${className || 'text-right'}`} title={hint}>
+    <th className={`py-2 px-1.5 font-semibold ${className || 'text-right'}`} title={hint} aria-sort={active ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
       <button onClick={onClick} className={`inline-flex items-center gap-1 hover:text-slate-800 dark:hover:text-slate-200 ${active ? 'text-slate-800 dark:text-slate-100' : ''}`}>
         {children} <Icon size={11} className={active ? '' : 'opacity-40'} />
       </button>
