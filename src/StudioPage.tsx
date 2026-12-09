@@ -147,8 +147,9 @@ const Select = ({ value, onChange, options }: any) => (
 export default function StudioPage() {
   const navigate = useNavigate();
   // 다크모드: localStorage 'theme' 값을 따르고, 값이 없으면 OS 설정(prefers-color-scheme)을 따른다.
-  // 아래 effect가 document.documentElement에 'dark' 클래스를 붙이고 'theme'을 저장한다.
-  // 이 화면을 떠날 때는 'dark' 클래스를 떼어, 다크모드 제어가 없는 다른 화면(대시보드·크리에이터 등)으로 새지 않게 한다.
+  // 아래 effect가 document.documentElement에 'dark' 클래스를 붙이고 'theme'을 저장하므로,
+  // 이 화면에서 정한 테마가 같은 탭의 다른 화면(대시보드 등)에도 그대로 남는다.
+  // (크리에이터·시청 화면처럼 자체 다크 토글이 있는 화면에서는 이것이 섞여 보일 수 있다 — 어떻게 할지 기획 결정 대기)
   const [isDarkMode, setIsDarkMode] = useState(() => {
     if (typeof window !== 'undefined') {
       return localStorage.getItem('theme') === 'dark' || (!('theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches);
@@ -165,11 +166,13 @@ export default function StudioPage() {
   // '복사됨' 표시는 2초 뒤 원래대로 돌아온다.
   const handleCopy = (url: string, type: string) => {
     // 비보안(http) 환경에서는 navigator.clipboard가 없고, 권한이 없으면 거부된다 → 오류가 나지 않게 막는다.
-    navigator.clipboard?.writeText(url).catch(() => {});
-    setCopiedUrl(type);
-    // 연달아 누르면 앞 타이머가 '복사됨'을 일찍 지우지 않도록 이전 타이머를 지운다.
-    if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
-    copiedTimerRef.current = setTimeout(() => setCopiedUrl(null), 2000);
+    // 쓰기가 성공했을 때만 '복사됨'으로 바꾼다 (실패했는데 복사됐다고 보이지 않게 — 방송 설정 화면과 같은 규칙).
+    navigator.clipboard?.writeText(url).then(() => {
+      setCopiedUrl(type);
+      // 연달아 누르면 앞 타이머가 '복사됨'을 일찍 지우지 않도록 이전 타이머를 지운다.
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = setTimeout(() => setCopiedUrl(null), 2000);
+    }).catch(() => {});
   };
 
   // 화면을 떠날 때 남은 '복사됨' 타이머를 지운다 (언마운트 뒤 setState 방지).
@@ -189,11 +192,6 @@ export default function StudioPage() {
       localStorage.setItem('theme', 'light');
     }
   }, [isDarkMode]);
-
-  // 이 화면을 떠날 때 <html>의 'dark'를 떼어 다른 화면에 다크가 새지 않게 한다 (저장된 'theme' 값은 그대로 둔다).
-  useEffect(() => () => {
-    document.documentElement.classList.remove('dark');
-  }, []);
 
   // 효과음 볼륨 슬라이더 값 — 옆의 % 표시가 슬라이더를 따라가도록 상태로 둔다 (목업이라 저장하지 않음).
   const [soundVolume, setSoundVolume] = useState(50);
@@ -849,12 +847,12 @@ export default function StudioPage() {
                     <FormGroup label="Y 위치">
                       <Input type="number" value={selectedWidget[canvasMode].y} onChange={(e: any) => updateWidgetLayout(selectedWidget.id, { y: Number(e.target.value) })} />
                     </FormGroup>
-                    {/* 너비·높이: 빈칸은 무시하고(0으로 바뀌어 위젯이 사라지던 문제), 입력을 마치면(blur) 끌어서 줄일 때와 같은 최소 20px로 맞춘다 */}
+                    {/* 너비·높이: 지우고 다시 칠 수 있게 입력 중에는 그대로 받고(지운 동안은 0 대신 빈칸으로 보여 '0300'이 되지 않게), 입력을 마치면(blur) 끌어서 줄일 때와 같은 최소 20px로 맞춘다 (빈칸·0으로 위젯이 사라진 채 남던 문제) */}
                     <FormGroup label="너비 (Width)">
-                      <Input type="number" value={selectedWidget[canvasMode].width} onChange={(e: any) => { if (e.target.value !== '') updateWidgetLayout(selectedWidget.id, { width: Number(e.target.value) }); }} onBlur={() => updateWidgetLayout(selectedWidget.id, { width: Math.max(selectedWidget[canvasMode].width, 20) })} />
+                      <Input type="number" value={selectedWidget[canvasMode].width || ''} onChange={(e: any) => updateWidgetLayout(selectedWidget.id, { width: Number(e.target.value) })} onBlur={() => updateWidgetLayout(selectedWidget.id, { width: Math.max(selectedWidget[canvasMode].width, 20) })} />
                     </FormGroup>
                     <FormGroup label="높이 (Height)">
-                      <Input type="number" value={selectedWidget[canvasMode].height} onChange={(e: any) => { if (e.target.value !== '') updateWidgetLayout(selectedWidget.id, { height: Number(e.target.value) }); }} onBlur={() => updateWidgetLayout(selectedWidget.id, { height: Math.max(selectedWidget[canvasMode].height, 20) })} />
+                      <Input type="number" value={selectedWidget[canvasMode].height || ''} onChange={(e: any) => updateWidgetLayout(selectedWidget.id, { height: Number(e.target.value) })} onBlur={() => updateWidgetLayout(selectedWidget.id, { height: Math.max(selectedWidget[canvasMode].height, 20) })} />
                     </FormGroup>
                   </div>
                 </Accordion>

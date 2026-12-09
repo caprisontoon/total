@@ -87,7 +87,7 @@ test('프로필 메뉴는 키보드 포커스로도 열려야 한다', async ({ 
   await expect(item).toBeVisible();
 });
 
-test('클립보드를 쓸 수 없는 환경에서 URL 복사를 눌러도 오류가 나지 않아야 한다', async ({ page }) => {
+test('클립보드를 쓸 수 없는 환경에서 URL 복사를 눌러도 오류가 나지 않고 복사됨으로 바뀌지 않아야 한다', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
   });
@@ -96,11 +96,14 @@ test('클립보드를 쓸 수 없는 환경에서 URL 복사를 눌러도 오류
   await page.goto('/dashboard');
   await page.locator('div.group').filter({ has: page.getByText('마우스 오버하여 URL 확인') }).hover();
   await page.getByRole('button', { name: '복사', exact: true }).first().click();
-  await expect(page.getByRole('button', { name: '복사됨' })).toBeVisible();
+  // 복사하지 못했으므로 '복사됨'으로 바뀌지 않는다
+  await expect(page.getByRole('button', { name: '복사', exact: true }).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: '복사됨' })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
 test('URL 복사를 연달아 누르면 마지막으로 누른 때부터 2초 동안 복사됨이 보여야 한다', async ({ page }) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.clock.install();
   await page.goto('/dashboard');
   await page.locator('div.group').filter({ has: page.getByText('마우스 오버하여 URL 확인') }).hover();

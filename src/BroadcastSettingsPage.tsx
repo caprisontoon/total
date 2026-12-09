@@ -592,7 +592,8 @@ export default function BroadcastSettingsPage({ mode = 'manage' }: { mode?: Page
       {/* 재발급 확인 */}
       {reissueOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setReissueOpen(false)}>
-          <div className="bg-white dark:bg-[#181a20] rounded-2xl shadow-2xl w-full max-w-md p-6" onClick={(e) => e.stopPropagation()}>
+          {/* 화면 낭독기에 창 이름을 알린다 */}
+          <div role="dialog" aria-modal="true" aria-label="스트림키 재발급" className="bg-white dark:bg-[#181a20] rounded-2xl shadow-2xl w-full max-w-md p-6" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center gap-3 mb-3"><div className="p-2 rounded-full bg-amber-50 dark:bg-amber-900/20 text-amber-500"><AlertTriangle size={20} /></div><h3 className="text-lg font-bold text-slate-900 dark:text-white">스트림키를 재발급할까요?</h3></div>
             {/* 파괴적 액션 앞에 복구 경로 먼저 (#15 · YouTube 패턴) — 첫 문장은 경고가 아니라 "그래도 방송할 수 있다" */}
             <p className="text-sm text-slate-800 dark:text-slate-100 leading-relaxed"><b>새 스트림키는 바로 발급되며</b>, 송출 프로그램에 다시 입력하면 그대로 방송할 수 있습니다.</p>

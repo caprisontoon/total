@@ -14,16 +14,6 @@ test('레이어를 끌어 목록 밖이나 자기 자리에 놓아도 반투명 
   await expect(row).not.toHaveClass(/opacity-50/);
 });
 
-test('스튜디오를 떠나면 <html>의 다크 클래스가 다른 화면에 남지 않아야 한다', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('theme', 'dark'));
-  await page.goto('/');
-  await expect(page.locator('html')).toHaveClass(/dark/);
-  // 로고 버튼 → /dashboard (같은 탭 SPA 이동)
-  await page.getByRole('button', { name: '투네이션' }).click();
-  await expect(page).toHaveURL(/\/dashboard$/);
-  await expect(page.locator('html')).not.toHaveClass(/dark/);
-});
-
 test('효과음 볼륨 슬라이더를 움직이면 % 표시도 바뀌어야 한다', async ({ page }) => {
   await page.goto('/');
   const slider = page.getByRole('slider', { name: '효과음 볼륨' });
@@ -45,10 +35,14 @@ test('너비를 비우거나 20보다 작게 넣으면 입력을 마칠 때 최�
   await page.getByRole('button', { name: '위치 및 크기 (Transform)' }).click();
   const width = page.locator('label:has-text("너비 (Width)") + input');
   await expect(width).toHaveValue('640');
-  // 빈칸은 무시 → 입력을 마치면 원래 값이 돌아온다
+  // 지우고 새 값을 칠 수 있어야 한다
+  await width.fill('');
+  await width.pressSequentially('300');
+  await expect(width).toHaveValue('300');
+  // 빈칸으로 두고 입력을 마치면 20
   await width.fill('');
   await width.blur();
-  await expect(width).toHaveValue('640');
+  await expect(width).toHaveValue('20');
   // 0·음수·20 미만은 입력을 마치면 20
   await width.fill('-5');
   await width.blur();
@@ -62,7 +56,7 @@ test('최소 후원 캐시에는 음수가 들어가지 않아야 한다', async
   await expect(amount).toHaveValue('0');
 });
 
-test('클립보드를 쓸 수 없는 환경에서 URL 복사를 눌러도 오류가 나지 않아야 한다', async ({ page }) => {
+test('클립보드를 쓸 수 없는 환경에서 URL 복사를 눌러도 오류가 나지 않고 복사됨으로 바뀌지 않아야 한다', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
   });
@@ -71,11 +65,14 @@ test('클립보드를 쓸 수 없는 환경에서 URL 복사를 눌러도 오류
   await page.goto('/');
   await page.getByRole('button', { name: 'URL 복사' }).hover();
   await page.getByRole('button', { name: '복사', exact: true }).first().click();
-  await expect(page.getByRole('button', { name: '복사됨' })).toBeVisible();
+  // 복사하지 못했으므로 '복사됨'으로 바뀌지 않는다
+  await expect(page.getByRole('button', { name: '복사', exact: true }).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: '복사됨' })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
 test('URL 복사를 연달아 누르면 마지막으로 누른 때부터 2초 동안 복사됨이 보여야 한다', async ({ page }) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.clock.install();
   await page.goto('/');
   await page.getByRole('button', { name: 'URL 복사' }).hover();

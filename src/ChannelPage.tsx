@@ -203,7 +203,7 @@ function Channel({ liveId }: { liveId: string }) {
                   <IconBtn title={playing ? '일시정지' : '재생'} onClick={() => setPlaying(!playing)}>{playing ? <Pause size={18} /> : <Play size={18} />}</IconBtn>
                   <div className="flex items-center gap-1.5 group/vol">
                     <IconBtn title={muted ? '음소거 해제' : '음소거'} onClick={() => setMuted(!muted)}>{muted || volume === 0 ? <VolumeX size={18} /> : <Volume2 size={18} />}</IconBtn>
-                    <input type="range" min={0} max={100} value={muted ? 0 : volume} onChange={(e) => { setVolume(Number(e.target.value)); setMuted(false); }} aria-label="볼륨" className="w-0 group-hover/vol:w-20 group-focus-within/vol:w-20 transition-all accent-blue-500" />
+                    <input type="range" min={0} max={100} value={muted ? 0 : volume} onChange={(e) => { setVolume(Number(e.target.value)); setMuted(false); }} aria-label="볼륨" className="w-0 group-hover/vol:w-20 group-has-[:focus-visible]/vol:w-20 transition-all accent-blue-500" />
                   </div>
                   <div className="flex-1" />
                   {isToon && (

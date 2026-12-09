@@ -147,12 +147,26 @@ test('저속모드로 보낸 뒤 쿨다운이 끝나면 입력창에 다시 포�
   await expect(input(page)).toBeFocused();
 });
 
-test("클린봇은 '시1발'처럼 숫자를 끼운 욕설과 예외 단어 옆의 욕설을 가려야 한다", async ({ page }) => {
+test('저속모드 쿨다운이 끝날 때 모달이 열려 있으면 입력창이 포커스를 가져가지 않아야 한다', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('/live/ym');
+  await page.getByRole('button', { name: '저속모드', exact: true }).click();
+  await input(page).fill('저속 테스트');
+  await input(page).press('Enter');
+  await page.getByRole('button', { name: '차단', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '차단 목록' });
+  await expect(dialog).toBeVisible();
+  await page.clock.runFor(6_000);
+  await expect(input(page)).toBeEnabled();
+  await expect(input(page)).not.toBeFocused();
+});
+
+test('클린봇은 예외 단어 옆의 욕설을 가려야 한다', async ({ page }) => {
   await page.clock.install();
   await page.goto('/live/ym');
   const blinded = page.getByText('클린봇이 가린 메시지 (욕설/비속어)');
   const before = await blinded.count();
-  await input(page).fill('시1발');
+  await input(page).fill('씨발');
   await input(page).press('Enter');
   await expect(blinded).toHaveCount(before + 1);
   await input(page).fill('시바견 씨발');

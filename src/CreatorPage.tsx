@@ -445,6 +445,7 @@ export default function CreatorPage() {
           onClick={() => setSelectedVideo(null)}
         >
           <div 
+            role="dialog" aria-modal="true" aria-label={selectedVideo.title} // 화면 낭독기에 창 이름(영상 제목)을 알린다
             className="bg-white dark:bg-[#181a20] rounded-2xl w-full max-w-4xl overflow-hidden shadow-2xl relative flex flex-col max-h-[90vh]"
             onClick={(e) => e.stopPropagation()}
           >

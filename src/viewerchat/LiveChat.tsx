@@ -116,6 +116,9 @@ export default function LiveChat({ onHide }: { onHide?: () => void }) {
   useEffect(() => {
     if (cooling || frozen || !refocusAfterCooldown.current) return;
     refocusAfterCooldown.current = false;
+    // 그사이 모달을 열었거나 다른 곳으로 포커스를 옮겼으면 가로채지 않는다
+    const active = document.activeElement;
+    if (document.querySelector('[aria-modal="true"]') || (active && active !== document.body)) return;
     inputRef.current?.focus();
   }, [cooling, frozen]);
 

@@ -47,7 +47,8 @@ export function toJamo(s: string): string {
 
 /* ── 3. dictScore — 금칙어 사전 + ALLOW 예외 ── */
 // 자모 단위로도 매칭해 초성 변형 우회를 잡으려는 것이다.
-// 한글 사이에 끼운 숫자 · 영문('시1발' → LEET 뒤 '시l발')도 잡도록 한글만 남긴 문자열로 한 번 더 본다.
+// 주의: LEET에서 '1'→'l'이 되어 '시1발'처럼 숫자를 끼운 욕설은 통과한다 (알려진 버그).
+//   한글만 남겨 다시 보면 잡히지만 '1시 1발'·'개 3 같은' 같은 정상 글이 가려져서 기획 결정 뒤에 고친다.
 // 주의: 'ㅅㅂ'처럼 자음만 쓴 글은 normalize에서 지워져 통과한다 (알려진 버그, 위 normalize 주석 참고).
 // 'africa'는 테스트용으로 보이는 단어라 'africa 여행' 같은 글이 오탐된다 (값은 그대로 둠).
 const DICT = [
@@ -66,10 +67,9 @@ export function dictScore(norm: string): number {
   let s = norm;
   for (const a of ALLOW) s = s.split(normalize(a)).join(' ');
   const jamo = toJamo(s);
-  const hangul = s.replace(/[^가-힣ㄱ-ㆎ ]/g, '');
   let hits = 0;
   for (let i = 0; i < DICT.length; i++) {
-    if (s.includes(DICT[i]) || jamo.includes(DICT_JAMO[i]) || hangul.includes(DICT[i])) hits++;
+    if (s.includes(DICT[i]) || jamo.includes(DICT_JAMO[i])) hits++;
   }
   return hits;
 }

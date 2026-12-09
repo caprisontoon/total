@@ -121,6 +121,14 @@ test('헤더 프로필 메뉴는 키보드 포커스로도 열려야 한다', as
   await expect(page.getByRole('button', { name: '크리에이터 스튜디오' })).toBeVisible();
 });
 
+test('헤더 프로필 메뉴는 마우스로 누른 뒤 마우스를 치우면 닫혀야 한다', async ({ page }) => {
+  await page.goto('/live');
+  const item = page.getByRole('button', { name: '크리에이터 스튜디오' });
+  await page.getByRole('button', { name: '크리에이터 님' }).click();
+  await page.mouse.move(5, 400);
+  await expect(item).toBeHidden();
+});
+
 test('어두운 테마 토글은 스위치로 켜짐 상태를 알려야 하고 알림 버튼에 이름이 있어야 한다', async ({ page }) => {
   await page.goto('/live');
   const sw = page.getByRole('switch', { name: '어두운 테마' });

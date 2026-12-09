@@ -199,16 +199,16 @@ test('메시지 더보기 메뉴는 Esc로 닫혀야 한다', async ({ page }) =
   await expect(page.getByRole('button', { name: '사용자 카드' })).toHaveCount(0);
 });
 
-test('버튼에 포커스가 있을 때 c 키는 입력칸으로 포커스를 가로채지 않아야 한다', async ({ page }) => {
+test('버튼을 누른 뒤에도 c 키로 입력칸에 가고, 입력칸에서 친 c는 글자로 들어가야 한다', async ({ page }) => {
   await page.goto('/broadcast-manage/chat');
-  const btn = page.getByTitle('참가자', { exact: true });
-  await btn.focus();
-  await page.keyboard.press('c');
-  await expect(btn).toBeFocused();
-  // 아무 데도 포커스가 없으면 c 키로 입력칸에 간다
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  // 마우스로 누른 버튼에는 포커스가 남는다 → 그래도 c 키는 시청자 채팅처럼 입력칸으로 간다
+  await page.getByTitle('참가자', { exact: true }).focus();
+  await page.keyboard.press('Escape');
+  await page.getByTitle('참가자', { exact: true }).focus();
   await page.keyboard.press('c');
   await expect(chatInput(page)).toBeFocused();
+  await page.keyboard.press('c');
+  await expect(chatInput(page)).toHaveValue('c');
 });
 
 test('답장 취소 버튼에는 이름이 있어야 한다', async ({ page }) => {

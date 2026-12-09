@@ -32,10 +32,11 @@ export default function CreatorChat({ chat, status, viewers, variant = 'inline',
   const back = useCallback(() => { setStack((st) => { const prev = st[st.length - 1]; setSheet(prev ?? { kind: 'none' }); return st.slice(0, -1); }); }, []);
   const closeAll = () => { setSheet({ kind: 'none' }); setStack([]); };
   const [toastMsg, setToastMsg] = useState('');
-  const toastTimers = useRef<Set<number>>(new Set());
-  const toast = useCallback((m: string) => { setToastMsg(m); const t = window.setTimeout(() => { toastTimers.current.delete(t); setToastMsg((c) => (c === m ? '' : c)); }, 2200); toastTimers.current.add(t); }, []);
+  // 새 토스트가 뜨면 이전 타이머를 지워, 같은 문구를 연달아 띄워도 마지막 것 기준으로 2.2초 보인다
+  const toastTimer = useRef<number | undefined>(undefined);
+  const toast = useCallback((m: string) => { setToastMsg(m); window.clearTimeout(toastTimer.current); toastTimer.current = window.setTimeout(() => setToastMsg((c) => (c === m ? '' : c)), 2200); }, []);
   // 패널이 사라질 때(팝업을 닫는 순간 등) 남은 토스트 타이머 정리
-  useEffect(() => () => { for (const t of toastTimers.current) window.clearTimeout(t); toastTimers.current.clear(); }, []);
+  useEffect(() => () => window.clearTimeout(toastTimer.current), []);
 
   /* 입력 */
   const [input, setInput] = useState('');
@@ -101,8 +102,9 @@ export default function CreatorChat({ chat, status, viewers, variant = 'inline',
 
   /* c 키 포커스 (SOOP placeholder 규칙) */
   useEffect(() => {
-    // 버튼 · 링크 · 편집 가능한 요소에 포커스가 있을 때와, 입력칸이 꺼져 있을 때(오프라인)는 키를 가로채지 않는다
-    const onKey = (e: KeyboardEvent) => { const t = e.target as HTMLElement | null; if (t && (/^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(t.tagName) || t.isContentEditable)) return; const el = inputRef.current; if (!el || el.disabled) return; if (e.key === 'c' && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); el.focus(); } };
+    // 입력칸 · 편집 가능한 요소에 포커스가 있을 때와, 입력칸이 꺼져 있을 때(오프라인)는 키를 가로채지 않는다
+    // (버튼은 마우스로 누르면 포커스가 남아 c가 안 먹게 되므로 제외하지 않는다 — 시청자 채팅과 같은 규칙)
+    const onKey = (e: KeyboardEvent) => { const t = e.target as HTMLElement | null; if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return; const el = inputRef.current; if (!el || el.disabled) return; if (e.key === 'c' && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); el.focus(); } };
     window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
   }, []);
 

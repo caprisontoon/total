@@ -285,11 +285,13 @@ export default function DashboardPage() {
   // '복사됨' 표시는 2초 뒤 원래대로 돌아온다.
   const handleCopy = (url: string, type: string) => {
     // 비보안(http) 환경에서는 navigator.clipboard가 없고, 권한이 없으면 거부된다 → 오류가 나지 않게 막는다.
-    navigator.clipboard?.writeText(url).catch(() => {});
-    setCopiedUrl(type);
-    // 연달아 누르면 앞 타이머가 '복사됨'을 일찍 지우지 않도록 이전 타이머를 지운다.
-    if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
-    copiedTimerRef.current = setTimeout(() => setCopiedUrl(null), 2000);
+    // 쓰기가 성공했을 때만 '복사됨'으로 바꾼다 (실패했는데 복사됐다고 보이지 않게 — 방송 설정 화면과 같은 규칙).
+    navigator.clipboard?.writeText(url).then(() => {
+      setCopiedUrl(type);
+      // 연달아 누르면 앞 타이머가 '복사됨'을 일찍 지우지 않도록 이전 타이머를 지운다.
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = setTimeout(() => setCopiedUrl(null), 2000);
+    }).catch(() => {});
   };
 
   return (
@@ -435,7 +437,7 @@ export default function DashboardPage() {
            </div>
            
            <div className="flex items-center gap-2 lg:gap-4">
-             {/* 검색·다크모드·알림 버튼은 목업이라 동작하지 않는다. 이 셸에는 다크모드 제어가 없다 (스튜디오(/)는 떠날 때 <html>의 'dark'를 뗀다). */}
+             {/* 검색·다크모드·알림 버튼은 목업이라 동작하지 않는다. 다크모드는 스튜디오(/)에서 <html>에 붙인 'dark' 클래스를 그대로 따른다. */}
              <div className="relative hidden md:block">
                <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                <input type="text" placeholder="검색" aria-label="검색" className="pl-10 pr-4 py-2 bg-slate-100 dark:bg-slate-800 rounded-full text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 w-64 transition-all" />
@@ -798,6 +800,7 @@ export default function DashboardPage() {
           onClick={() => setIsGroupModalOpen(false)}
         >
           <div 
+            role="dialog" aria-modal="true" aria-label="프리셋 그룹 관리" // 화면 낭독기에 창 이름을 알린다
             className="bg-white dark:bg-slate-800 rounded-xl w-full max-w-[480px] shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
