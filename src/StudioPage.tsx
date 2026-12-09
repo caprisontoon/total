@@ -508,7 +508,10 @@ export default function StudioPage() {
     }
   };
 
-  // 캔버스 미리보기에 쓸 설정: 선택된 위젯이면 편집 중인 금액 구간, 아니면 그룹의 첫 구간을 보여준다.
+  // 캔버스 미리보기에 쓸 설정 (결정 2-1).
+  // - 선택된 위젯이면 설정 패널에서 지금 편집 중인 금액 구간 → 패널에서 바꾼 값이 바로 캔버스에 보인다.
+  // - 선택이 풀리면 지금 테마에서 가장 낮은 금액 구간 → 가장 흔히 뜨는(가장 작은 후원 금액의) 알림 모습.
+  //   (예전에는 presets[0]이었는데, 구간을 추가·삭제하면 배열 첫 칸이 가장 낮은 구간이 아닐 수 있다.)
   const getWidgetPreviewSettings = (widget: Widget, isSelected: boolean) => {
     if (widget.type === 'integrated-alert') {
       const tab = widget.settings.activeAlertTab;
@@ -521,11 +524,29 @@ export default function StudioPage() {
         if (isSelected) {
           return group?.presets.find((p: any) => p.id === currentSettings.editingPresetId) || widget.settings;
         } else {
-          return group?.presets[0] || widget.settings;
+          const lowest = group ? [...group.presets].sort((a: any, b: any) => a.minAmount - b.minAmount)[0] : null;
+          return lowest || widget.settings;
         }
       }
     }
     return widget.settings;
+  };
+
+  // 캔버스에 텍스트 후원 알림 미리보기를 그릴지: 통합 알림창 위젯이고, 고른 알림 탭이 '텍스트 후원 알림'일 때만.
+  // 시그니처 후원 탭도 금액 구간 프리셋을 쓰지만 실제 화면은 시그니처 이미지 중심이라 디자인이 정해질 때까지 자리 표시로 둔다.
+  const showsTextAlertPreview = (widget: Widget) =>
+    widget.type === 'integrated-alert' && widget.settings.activeAlertTab === 'text-alert';
+
+  // 메시지 템플릿의 {닉네임}·{금액}을 예시 값으로 바꿔 그린다. 두 값은 '강조 컬러 (닉네임/금액)'로 칠한다.
+  // 예시 금액은 그 구간의 최소 후원 캐시(그 금액부터 이 구간의 알림이 뜬다). 템플릿 값이 없으면 기본 템플릿을 쓴다.
+  const renderAlertTemplate = (preset: any) => {
+    const template: string = preset.template ?? DEFAULT_TEXT_PRESET.template;
+    const amount = (preset.minAmount || 0).toLocaleString();
+    return template.split(/(\{닉네임\}|\{금액\})/).map((part, i) => {
+      if (part === '{닉네임}') return <span key={i} style={{ color: preset.highlightColor || '#18C9FF' }}>도네이터</span>;
+      if (part === '{금액}') return <span key={i} style={{ color: preset.highlightColor || '#18C9FF' }}>{amount}</span>;
+      return <React.Fragment key={i}>{part}</React.Fragment>;
+    });
   };
 
   return (
@@ -1020,10 +1041,22 @@ export default function StudioPage() {
                       </div>
                     </FormGroup>
                     <FormGroup label="텍스트 정렬">
+                      {/* 결정 2-1: 가운데로 고정돼 있던 정렬을 편집 중인 구간에 textAlign으로 저장한다 (기본값 가운데, 모양은 그대로) */}
                       <div className="flex items-center bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg overflow-hidden shadow-sm">
-                        <button aria-label="왼쪽 정렬" className="flex-1 py-1.5 flex justify-center hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors"><AlignLeft size={16} /></button>
-                        <button aria-label="가운데 정렬" className="flex-1 py-1.5 flex justify-center bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white transition-colors"><AlignCenter size={16} /></button>
-                        <button aria-label="오른쪽 정렬" className="flex-1 py-1.5 flex justify-center hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors"><AlignRight size={16} /></button>
+                        {([['left', '왼쪽 정렬', AlignLeft], ['center', '가운데 정렬', AlignCenter], ['right', '오른쪽 정렬', AlignRight]] as const).map(([align, label, Icon]) => {
+                          const isActive = (editingPreset?.textAlign || 'center') === align;
+                          return (
+                            <button
+                              key={align}
+                              aria-label={label}
+                              aria-pressed={isActive}
+                              onClick={() => handleSettingChange({ textAlign: align })}
+                              className={`flex-1 py-1.5 flex justify-center transition-colors ${isActive ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white' : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-900 dark:hover:text-white'}`}
+                            >
+                              <Icon size={16} />
+                            </button>
+                          );
+                        })}
                       </div>
                     </FormGroup>
                   </div>
@@ -1063,7 +1096,8 @@ export default function StudioPage() {
           {/* Canvas Container */}
           <div 
             ref={canvasRef}
-            className={`relative bg-white dark:bg-black/40 border border-slate-300 dark:border-slate-700/50 shadow-2xl overflow-hidden ring-1 ring-black/5 dark:ring-white/5 transition-all duration-300 ${canvasMode === 'mobile' ? 'rounded-[2rem] ring-8 ring-slate-800 dark:ring-slate-700' : ''}`}
+            // @container: 위젯 미리보기 글자 크기를 캔버스 너비 비율(cqw)로 줄여 그리기 위한 기준 상자 (모양은 그대로)
+            className={`@container relative bg-white dark:bg-black/40 border border-slate-300 dark:border-slate-700/50 shadow-2xl overflow-hidden ring-1 ring-black/5 dark:ring-white/5 transition-all duration-300 ${canvasMode === 'mobile' ? 'rounded-[2rem] ring-8 ring-slate-800 dark:ring-slate-700' : ''}`}
             style={{ width: '100%', maxWidth: canvasMode === 'pc' ? '1280px' : '360px', aspectRatio: canvasMode === 'pc' ? '16/9' : '9/16' }}
             onMouseDown={(e) => {
               if (e.target === e.currentTarget) {
@@ -1077,7 +1111,9 @@ export default function StudioPage() {
               return (
               <div
                 key={widget.id}
-                className={`absolute border-2 cursor-move flex flex-col items-center justify-center bg-white/80 dark:bg-slate-800/80 backdrop-blur-sm transition-colors ${selectedId === widget.id ? 'border-blue-500' : 'border-dashed border-slate-300 dark:border-slate-600 hover:border-slate-400'}`}
+                // 텍스트 알림 미리보기는 라이트 모드에서도 어두운 배경(다크 모드와 같은 색)에 그린다 —
+                // 기본 글자색이 흰색(#ffffff)이라 흰 배경에서는 보이지 않고, 실제 알림도 방송 화면 위에 뜬다.
+                className={`absolute border-2 cursor-move flex flex-col items-center justify-center ${showsTextAlertPreview(widget) ? 'bg-slate-800/80' : 'bg-white/80 dark:bg-slate-800/80'} backdrop-blur-sm transition-colors ${selectedId === widget.id ? 'border-blue-500' : 'border-dashed border-slate-300 dark:border-slate-600 hover:border-slate-400'}`}
                 style={{
                   left: `${(widget[canvasMode].x / canvasWidth) * 100}%`,
                   top: `${(widget[canvasMode].y / canvasHeight) * 100}%`,
@@ -1087,26 +1123,35 @@ export default function StudioPage() {
                 }}
                 onMouseDown={(e) => handleMouseDown(e, widget.id)}
               >
-                {/* 종류별 미리보기 내용. 주의: 통합 알림창 위젯의 type은 'integrated-alert'라 'text-alert' 분기는 지금 쓰이지 않는다
-                    (모든 위젯이 'OO 영역'으로 보임). 버그와 얽혀 있어 정리 단계에서는 그대로 둔다. */}
-                {widget.type === 'text-alert' && (
-                  <>
-                    <div className="w-16 h-16 bg-slate-100 dark:bg-slate-700 rounded-full mb-4 flex items-center justify-center">
+                {/* 종류별 미리보기 내용. 결정 2-1: 통합 알림창 위젯(type 'integrated-alert')에서 지금 고른 알림 탭이
+                    '텍스트 후원 알림'이면 설정 패널의 값(폰트·색·크기·정렬·템플릿·레이아웃)을 그대로 그린다.
+                    예전에는 'text-alert' 타입만 검사해 이 미리보기가 한 번도 보이지 않았다. 그 외 탭·위젯은 'OO 영역' 자리 표시 그대로. */}
+                {showsTextAlertPreview(widget) ? (
+                  <div
+                    // 이미지·글 배치: 이미지 위 / 이미지 왼쪽 / 이미지 오른쪽 (설정 패널 '알림 레이아웃').
+                    // 글이 길거나 크면 위젯 상자 밖으로 넘치지 않게 자른다 (실제 알림도 위젯 크기 안에서만 보인다).
+                    className={`w-full h-full flex items-center justify-center overflow-hidden ${previewSettings.layout === 'img-left' ? 'flex-row' : previewSettings.layout === 'img-right' ? 'flex-row-reverse' : 'flex-col'}`}
+                  >
+                    <div className={`w-16 h-16 bg-slate-100 dark:bg-slate-700 rounded-full flex items-center justify-center shrink-0 ${previewSettings.layout === 'img-left' ? 'ml-4' : previewSettings.layout === 'img-right' ? 'mr-4' : 'mb-4'}`}>
                       <ImageIcon size={24} className="text-slate-400 dark:text-slate-500" />
                     </div>
-                    <div 
-                      className="text-center px-4"
-                      style={{ 
-                        fontFamily: previewSettings.fontFamily || 'sans-serif',
+                    <div
+                      data-testid="studio-alert-preview"
+                      // 정렬이 눈에 보이도록 글 칸을 남은 너비만큼 넓힌다 (가운데로 줄어들면 왼쪽·오른쪽 정렬 차이가 안 보임).
+                      className={`px-4 ${previewSettings.layout === 'img-top' || !previewSettings.layout ? 'w-full' : 'flex-1 min-w-0'}`}
+                      style={{
+                        fontFamily: `'${previewSettings.fontFamily || 'Pretendard'}', sans-serif`,
                         color: previewSettings.fontColor || '#fff',
-                        fontSize: 'clamp(12px, 2vw, 24px)'
+                        // 폰트 크기는 1920x1080(모바일 1080x1920) 화면 기준 px라, 캔버스가 줄어든 비율만큼 줄여 그린다.
+                        // cqw = 캔버스(container) 너비의 1% → (크기 ÷ 캔버스 기준 너비 × 100)cqw.
+                        fontSize: `${((previewSettings.fontSize || 36) / canvasWidth) * 100}cqw`,
+                        textAlign: previewSettings.textAlign || 'center',
                       }}
                     >
-                      <span style={{ color: previewSettings.highlightColor || '#18C9FF' }}>도네이터</span>님이 {previewSettings.minAmount ? previewSettings.minAmount.toLocaleString() : '1,000'}원을 후원해 주셨어요!
+                      {renderAlertTemplate(previewSettings)}
                     </div>
-                  </>
-                )}
-                {widget.type !== 'text-alert' && (
+                  </div>
+                ) : (
                   <div className="text-slate-400 dark:text-slate-400 font-medium flex flex-col items-center gap-2">
                     <Layout size={32} className="opacity-50" />
                     {widget.name} 영역

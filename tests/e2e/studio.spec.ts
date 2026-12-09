@@ -113,3 +113,48 @@ test('아이콘만 있는 버튼과 스위치에는 화면 낭독용 이름이 �
   await page.getByRole('button', { name: '레이어' }).click();
   await expect(page.getByRole('button', { name: '보이기' })).toHaveCount(19);
 });
+
+// 결정 2-1: 통합 알림창 위젯은 '텍스트 후원 알림' 탭일 때 편집 중인 금액 구간 설정을 캔버스에 그대로 그린다.
+test('텍스트 후원 알림 설정(기본 컬러·폰트 크기·정렬·템플릿)을 바꾸면 캔버스 미리보기도 바뀌어야 한다', async ({ page }) => {
+  await page.goto('/');
+  // 통합 알림창은 숨김으로 시작하므로 먼저 켠다
+  await page.getByRole('switch', { name: '위젯 사용하기 (PC)' }).check({ force: true });
+  const preview = page.locator('main').getByTestId('studio-alert-preview');
+  await expect(preview).toBeVisible();
+  await expect(page.locator('main')).not.toContainText('통합 알림창 영역');
+  // 템플릿의 {닉네임}·{금액}이 예시 값(도네이터, 구간 최소 금액)으로 바뀐다
+  await expect(preview).toHaveText('도네이터님이 1,000원을 후원해 주셨어요!');
+  await expect(preview).toHaveCSS('color', 'rgb(255, 255, 255)');
+  await expect(preview).toHaveCSS('text-align', 'center');
+
+  // 기본 컬러
+  await page.locator('label:has-text("기본 컬러") + div input').fill('#FFD400');
+  await expect(preview).toHaveCSS('color', 'rgb(255, 212, 0)');
+
+  // 폰트 크기: 캔버스 축소 비율만큼 줄여 그리므로 값이 커지면 미리보기 글자도 커진다
+  const sizeOf = () => preview.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  const before = await sizeOf();
+  await page.locator('label:has-text("폰트 크기") + div input').fill('72');
+  await expect.poll(sizeOf).toBeCloseTo(before * 2, 1);
+
+  // 정렬
+  await page.getByRole('button', { name: '왼쪽 정렬' }).click();
+  await expect(preview).toHaveCSS('text-align', 'left');
+  await expect(page.getByRole('button', { name: '왼쪽 정렬' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: '오른쪽 정렬' }).click();
+  await expect(preview).toHaveCSS('text-align', 'right');
+
+  // 템플릿·최소 후원 캐시
+  await page.getByRole('textbox', { name: '메시지 템플릿' }).fill('{닉네임} 고마워요 {금액}');
+  await page.locator('label:has-text("최소 후원 캐시") + div input').fill('5000');
+  await expect(preview).toHaveText('도네이터 고마워요 5,000');
+});
+
+test('텍스트 후원 알림이 아닌 알림 탭에서는 캔버스에 자리 표시가 보여야 한다', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('switch', { name: '위젯 사용하기 (PC)' }).check({ force: true });
+  await expect(page.locator('main').getByTestId('studio-alert-preview')).toBeVisible();
+  await page.getByRole('button', { name: /게임 후원/ }).click();
+  await expect(page.locator('main').getByTestId('studio-alert-preview')).toHaveCount(0);
+  await expect(page.locator('main')).toContainText('통합 알림창 영역');
+});
