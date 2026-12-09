@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, Users, MoreVertical, ExternalLink, Pin, X, Megaphone, ShieldAlert, Smile, Plus, Heart, Send, WifiOff, Vote, HelpCircle, Sparkles, ChevronUp, Info } from 'lucide-react';
+import { ChevronDown, Users, MoreVertical, ExternalLink, Pin, X, Megaphone, ShieldAlert, ShieldOff, Smile, Plus, Heart, Send, WifiOff, Vote, HelpCircle, Sparkles, ChevronUp, Info } from 'lucide-react';
 import type { CreatorChat as Chat } from './store';
 import type { ChatMsg, Sheet as SheetKind } from './types';
-import { IconBtn, MsgRow, UnreadDivider } from './parts';
+import { Chip, IconBtn, MsgRow, UnreadDivider } from './parts';
 import { QUICK_EMOTES, REACTIONS, COMMANDS, GUIDE_TEXT, FOLLOWER_MIN_OPTIONS } from './data';
 import { creatorChatApi } from '../api/creatorChat';
 import {
@@ -22,10 +22,14 @@ export type ChatStatus = 'offline' | 'preparing' | 'live' | 'suspended';
 // 이모티콘 패널 목록. [서버 연결] 채널 이모트까지 쓰려면 이모티콘 API(GET /emotes)
 const EMOJIS = ['😀', '😂', '🤣', '😍', '🥹', '😎', '🤔', '😮', '😭', '🥳', '😴', '🙏', '👍', '👏', '🔥', '❤️', '💜', '💙', '✨', '🎉', '🎵', '🍜', '☕', '💰', '🎮', '📌', '⚡', '🌙', '☀️', '🍀'];
 
-export default function CreatorChat({ chat, status, viewers, variant = 'inline', onPopout, onOpenBroadcastSettings }: {
-  chat: Chat; status: ChatStatus; viewers: number; variant?: 'inline' | 'popup'; onPopout?: () => void; onOpenBroadcastSettings?: () => void;
+// chatOff: 방송 설정의 '채팅 참여'를 '사용 안 함'으로 저장한 상태 (결정 5-2 — 예전 화면에 있던 '채팅 꺼짐' 표시를 되살림).
+//   켜져 있으면 헤더에 '채팅 꺼짐' 칩, 위에 안내 띠를 보이고 입력·이모티콘·소통 도구·리액션을 잠근다.
+export default function CreatorChat({ chat, status, viewers, variant = 'inline', onPopout, onOpenBroadcastSettings, chatOff = false }: {
+  chat: Chat; status: ChatStatus; viewers: number; variant?: 'inline' | 'popup'; onPopout?: () => void; onOpenBroadcastSettings?: () => void; chatOff?: boolean;
 }) {
   const online = status !== 'offline';
+  const canChat = online && !chatOff; // 입력칸·이모티콘 등을 쓸 수 있는지
+  const lockReason = !online ? '방송 중에만' : '채팅이 꺼져 있어요';
   const [sheet, setSheet] = useState<SheetKind>({ kind: 'none' });
   const [stack, setStack] = useState<SheetKind[]>([]);
   const go = useCallback((s: SheetKind) => { setStack((st) => (sheet.kind === 'none' ? st : [...st, sheet])); setSheet(s); }, [sheet]);
@@ -163,7 +167,7 @@ export default function CreatorChat({ chat, status, viewers, variant = 'inline',
     }
   };
   const submit = () => {
-    const t = input.trim(); if (!t) return;
+    const t = input.trim(); if (!t || !canChat) return;
     if (t.startsWith('/')) { if (!runCommand(t)) toast('알 수 없는 명령어입니다 — / 를 입력해 목록을 보세요'); setInput(''); return; }
     chat.send(t, msgType, replyTo?.id); setInput(''); setReplyTo(null); setEmojiOpen(false); setDividerId(null);
   };
@@ -229,6 +233,7 @@ export default function CreatorChat({ chat, status, viewers, variant = 'inline',
         {online && <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${status === 'suspended' ? 'bg-amber-500' : 'bg-red-500 animate-pulse'}`} />}
         {online && <span className="flex items-center gap-1 text-xs text-slate-500 tabular-nums"><Users size={11} /> {viewers.toLocaleString()}</span>}
         <div className="ml-auto flex items-center gap-0.5">
+          {online && chatOff && <Chip tone="rose">채팅 꺼짐</Chip>}
           {p.leaderboard && <button onClick={() => go({ kind: 'topfans' })} className="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 hover:bg-amber-100" title="탑 팬 리더보드"><Sparkles size={11} /> 탑 팬</button>}
           <IconBtn title="참가자" onClick={() => go({ kind: 'participants' })} badge={chat.participants.length}><Users size={15} /></IconBtn>
           {/* ⋮ 은 어디서 눌러도 메뉴로 — 다른 시트 위에서 누르면 그 시트를 버리고 메뉴를 연다 */}
@@ -240,6 +245,8 @@ export default function CreatorChat({ chat, status, viewers, variant = 'inline',
       {/* 상태 배너 */}
       {status === 'suspended' && <div className="px-3 py-1.5 text-[11px] bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-300 border-b border-amber-100 dark:border-amber-900/30 flex items-center gap-1.5 shrink-0"><WifiOff size={12} /> 연결이 끊긴 동안에도 채팅은 계속됩니다 — 시청자에게 상황을 알려주세요</div>}
       {status === 'preparing' && <div className="px-3 py-1.5 text-[11px] bg-slate-50 dark:bg-slate-800/60 text-slate-500 border-b border-slate-100 dark:border-slate-800 shrink-0">신호 수신 중 · 곧 라이브 목록에 노출됩니다</div>}
+
+      {online && chatOff && <div className="px-3 py-1.5 text-[11px] bg-rose-50 dark:bg-rose-900/10 text-rose-600 dark:text-rose-300 border-b border-rose-100 dark:border-rose-900/30 flex items-center gap-1.5 shrink-0"><ShieldOff size={12} /> 채팅 사용 안 함 — 시청자는 채팅할 수 없어요</div>}
 
       {/* ── 본문 (시트가 이 영역을 덮는다 — 헤더는 남긴다) ── */}
       <div className="relative flex-1 min-h-0 flex flex-col">
@@ -346,7 +353,7 @@ export default function CreatorChat({ chat, status, viewers, variant = 'inline',
           {replyTo && (
             <div className="mb-1.5 flex items-center gap-1.5 rounded-md bg-slate-50 dark:bg-slate-800/60 px-2 py-1 text-[11.5px]"><span className="text-slate-400">↩ 답장</span><b style={{ color: userOf(replyTo.uid).color }}>{userOf(replyTo.uid).nick}</b><span className="truncate text-slate-500">{replyTo.text}</span><button onClick={() => setReplyTo(null)} className="ml-auto text-slate-400" aria-label="답장 취소"><X size={12} /></button></div>
           )}
-          {chat.view.quickEmotes && online && (
+          {chat.view.quickEmotes && canChat && (
             <div className="mb-1.5 flex items-center gap-0.5 overflow-x-auto">{QUICK_EMOTES.map((e) => <button key={e} onClick={() => setInput((v) => v + e)} className="shrink-0 w-7 h-7 rounded-md text-[15px] hover:bg-slate-100 dark:hover:bg-slate-800">{e}</button>)}</div>
           )}
           {emojiOpen && (
@@ -366,15 +373,15 @@ export default function CreatorChat({ chat, status, viewers, variant = 'inline',
               {(['chat', 'notice', 'warn'] as const).map((t) => <button key={t} role="radio" aria-checked={msgType === t} onClick={() => setMsgType(t)} title={t === 'chat' ? '일반 채팅' : t === 'notice' ? '운영 메시지 — 파란 띠로 구분' : '경고 메시지 — 빨간 띠로 구분'} className={`px-1.5 py-1 rounded text-[10.5px] font-bold ${msgType === t ? (t === 'warn' ? 'bg-rose-500 text-white' : t === 'notice' ? 'bg-blue-500 text-white' : 'bg-white dark:bg-slate-700 text-slate-800 dark:text-white shadow-sm') : 'text-slate-500'}`}>{t === 'chat' ? '일반' : t === 'notice' ? '운영' : '경고'}</button>)}
             </div>
             <input ref={inputRef} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.nativeEvent.isComposing) return; /* 한글 조합 중 Enter는 조합 확정용 */ if (e.key === 'Enter') submit(); if (e.key === 'Escape') { setReplyTo(null); setEmojiOpen(false); } }}
-              disabled={!online} aria-label="채팅 입력" placeholder={online ? '채팅 입력 (c) · /명령어 · @멘션' : '방송 중에만 채팅할 수 있어요'}
+              disabled={!canChat} aria-label="채팅 입력" placeholder={!online ? '방송 중에만 채팅할 수 있어요' : chatOff ? '채팅이 꺼져 있어요' : '채팅 입력 (c) · /명령어 · @멘션'}
               className="min-w-0 flex-1 rounded-full bg-slate-100 dark:bg-slate-800 px-3 py-1.5 text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50" />
-            <IconBtn title="이모티콘" onClick={() => setEmojiOpen((v) => !v)} active={emojiOpen} disabled={!online} disabledReason="방송 중에만"><Smile size={16} /></IconBtn>
-            <IconBtn title="시청자와 소통하기 — 투표 · Q&A · 공지" onClick={() => go({ kind: 'tools' })} disabled={!online} disabledReason="방송 중에만"><Plus size={16} /></IconBtn>
+            <IconBtn title="이모티콘" onClick={() => setEmojiOpen((v) => !v)} active={emojiOpen} disabled={!canChat} disabledReason={lockReason}><Smile size={16} /></IconBtn>
+            <IconBtn title="시청자와 소통하기 — 투표 · Q&A · 공지" onClick={() => go({ kind: 'tools' })} disabled={!canChat} disabledReason={lockReason}><Plus size={16} /></IconBtn>
             <div className="relative" onMouseEnter={() => setReactOpen(true)} onMouseLeave={() => setReactOpen(false)}>
-              <IconBtn title="리액션 — 글자 없이 한 번에" disabled={!online} disabledReason="방송 중에만" onClick={() => chat.react('❤️')}><Heart size={16} /></IconBtn>
-              {reactOpen && online && <div className="absolute bottom-full right-0 mb-1 flex flex-col gap-0.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-lg p-1">{REACTIONS.map((e) => <button key={e} onClick={() => chat.react(e)} className="w-8 h-8 rounded text-[16px] hover:bg-slate-100 dark:hover:bg-slate-700">{e}</button>)}</div>}
+              <IconBtn title="리액션 — 글자 없이 한 번에" disabled={!canChat} disabledReason={lockReason} onClick={() => chat.react('❤️')}><Heart size={16} /></IconBtn>
+              {reactOpen && canChat && <div className="absolute bottom-full right-0 mb-1 flex flex-col gap-0.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-lg p-1">{REACTIONS.map((e) => <button key={e} onClick={() => chat.react(e)} className="w-8 h-8 rounded text-[16px] hover:bg-slate-100 dark:hover:bg-slate-700">{e}</button>)}</div>}
             </div>
-            <button onClick={submit} disabled={!online || !input.trim()} className={`shrink-0 p-2 rounded-lg text-white disabled:opacity-40 ${msgType === 'warn' ? 'bg-rose-500 hover:bg-rose-600' : 'bg-blue-500 hover:bg-blue-600'}`} title="보내기 (Enter)"><Send size={15} /></button>
+            <button onClick={submit} disabled={!canChat || !input.trim()} className={`shrink-0 p-2 rounded-lg text-white disabled:opacity-40 ${msgType === 'warn' ? 'bg-rose-500 hover:bg-rose-600' : 'bg-blue-500 hover:bg-blue-600'}`} title="보내기 (Enter)"><Send size={15} /></button>
           </div>
           {/* 커뮤니티 가이드 — 닫기 없는 상시 고지 (YT §1-2) */}
           <p className="mt-1.5 flex items-start gap-1 text-[10.5px] text-slate-400 leading-snug"><Info size={10} className="mt-px shrink-0" /> {GUIDE_TEXT}</p>

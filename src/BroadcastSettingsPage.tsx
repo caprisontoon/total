@@ -234,7 +234,8 @@ export default function BroadcastSettingsPage({ mode = 'manage' }: { mode?: Page
   // 두 창의 채팅 상태는 useCreatorChat이 BroadcastChannel로 동기화한다(같은 브라우저 · 같은 출처의 창끼리 서버 없이 주고받는 통로).
   // [서버 연결] channel=ym 은 고정값 — 실서버에서는 로그인한 채널 ID
   const popoutChat = () => {
-    const url = `/broadcast-manage/chat?channel=ym&status=${state}`;
+    // chat=off: 채팅을 '사용 안 함'으로 저장했으면 팝업도 '채팅 꺼짐'으로 연다 (사라진 기능 #23)
+    const url = `/broadcast-manage/chat?channel=ym&status=${state}${saved.chat === 'off' ? '&chat=off' : ''}`;
     const w = window.open(url, 'toonCreatorChat', 'width=440,height=820,resizable=yes');
     if (!w) { toast('팝업이 차단되었어요. 브라우저에서 팝업을 허용한 뒤 다시 시도해 주세요.'); return; }
     popupRef.current = w; setPoppedOut(true);
@@ -580,7 +581,7 @@ export default function BroadcastSettingsPage({ mode = 'manage' }: { mode?: Page
                 </div>
               </div>
             ) : (
-              <CreatorChat chat={chat} status={state} viewers={viewers} onPopout={popoutChat} onOpenBroadcastSettings={() => jump('info')} />
+              <CreatorChat chat={chat} status={state} viewers={viewers} onPopout={popoutChat} onOpenBroadcastSettings={() => jump('info')} chatOff={saved.chat === 'off'} />
             )}
           </div>
         </aside>

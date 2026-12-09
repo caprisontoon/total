@@ -16,8 +16,11 @@ export default function ChatPopupPage() {
   const status: ChatStatus = rawStatus === 'offline' || rawStatus === 'preparing' || rawStatus === 'live' || rawStatus === 'suspended' ? rawStatus : 'live';
   // 시청자 수는 본창(방송 관리)과 같은 상태별 목업 값 — 라이브 1204 · 일시중단 1180 · 그 밖 0
   const viewers = status === 'live' ? 1204 : status === 'suspended' ? 1180 : 0;
+  // ?chat=off — 본창에서 채팅을 '사용 안 함'으로 저장한 채 연 경우. 본창처럼 피드를 멈추고 '채팅 꺼짐'으로 보인다.
+  // (창을 연 뒤 본창에서 바꾼 값은 따라오지 않는다 — 방송 상태와 같은 방식. [서버 연결] 실서버에서는 채팅 서버의 채널 설정을 구독)
+  const chatOff = params.get('chat') === 'off';
   useEffect(() => { document.title = '실시간 채팅 — 투네이션 방송 관리'; }, []);
-  const chat = useCreatorChat(channelId, status !== 'offline');
+  const chat = useCreatorChat(channelId, status !== 'offline' && !chatOff);
 
   return (
     <div className="h-screen flex flex-col bg-white dark:bg-[#181a20] text-slate-800 dark:text-slate-200">
@@ -28,7 +31,7 @@ export default function ChatPopupPage() {
       </div>
       {/* [서버 연결] 시청자 수는 상태별 고정값 — 실서버: 실시간 시청자 수 구독 */}
       <div className="flex-1 min-h-0">
-        <CreatorChat chat={chat} status={status} viewers={viewers} variant="popup" />
+        <CreatorChat chat={chat} status={status} viewers={viewers} variant="popup" chatOff={chatOff} />
       </div>
     </div>
   );

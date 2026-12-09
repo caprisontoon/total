@@ -136,3 +136,20 @@ test('정렬 중인 열 머리에는 정렬 방향(aria-sort)이 있어야 한�
   await expect(dateTh).toHaveAttribute('aria-sort', 'ascending');
   await expect(page.getByRole('columnheader', { name: /최고/ })).toHaveAttribute('aria-sort', 'none');
 });
+
+test('채팅 참여를 사용 안 함으로 저장하면 채팅 패널에 채팅 꺼짐 표시가 나오고 입력이 잠겨야 한다', async ({ page }) => {
+  await page.goto('/broadcast-manage');
+  await page.getByRole('button', { name: '사용 안 함', exact: true }).first().click();
+  await page.getByRole('button', { name: '저장', exact: true }).click();
+  await expect(page.getByText('채팅 꺼짐', { exact: true })).toBeVisible();
+  await expect(page.getByText('채팅 사용 안 함 — 시청자는 채팅할 수 없어요')).toBeVisible();
+  const input = page.getByRole('textbox', { name: '채팅 입력' });
+  await expect(input).toBeDisabled();
+  await expect(input).toHaveAttribute('placeholder', '채팅이 꺼져 있어요');
+});
+
+test('채팅을 끈 채 연 채팅 팝업도 채팅 꺼짐으로 보여야 한다', async ({ page }) => {
+  await page.goto('/broadcast-manage/chat?channel=ym&status=live&chat=off');
+  await expect(page.getByText('채팅 꺼짐', { exact: true })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: '채팅 입력' })).toBeDisabled();
+});
