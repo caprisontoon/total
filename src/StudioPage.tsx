@@ -110,15 +110,23 @@ const Accordion = ({ title, children, defaultOpen = true }: { title: string, chi
   );
 };
 
-const FormGroup = ({ label, children }: { label: string, children: React.ReactNode }) => (
-  <div className="space-y-1.5">
-    <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">{label}</label>
-    {children}
-  </div>
-);
+// 라벨과 입력칸을 이어 주는 id. FormGroup이 만들어 내려 주고, 안쪽의 Input·Select가 받아 자기 id로 쓴다.
+// 라벨에 htmlFor가 없어서 화면 낭독기가 입력칸 이름을 읽지 못했다 (보이는 모양은 그대로).
+const FieldIdContext = React.createContext<string | undefined>(undefined);
+
+const FormGroup = ({ label, children }: { label: string, children: React.ReactNode }) => {
+  const id = React.useId();
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor={id} className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">{label}</label>
+      <FieldIdContext.Provider value={id}>{children}</FieldIdContext.Provider>
+    </div>
+  );
+};
 
 const Input = ({ value, onChange, onBlur, type = "text", className = "" }: any) => (
   <input 
+    id={React.useContext(FieldIdContext)}
     type={type} 
     value={value} 
     onChange={onChange}
@@ -129,6 +137,7 @@ const Input = ({ value, onChange, onBlur, type = "text", className = "" }: any) 
 
 const Select = ({ value, onChange, options }: any) => (
   <select 
+    id={React.useContext(FieldIdContext)}
     value={value} 
     onChange={onChange}
     className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-200 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 appearance-none shadow-sm transition-all"
@@ -547,6 +556,7 @@ export default function StudioPage() {
           </button>
           <button 
             onClick={() => navigate('/dashboard')}
+            aria-label="대시보드로 이동" // 로고 그림만 있는 버튼
             className="hidden sm:flex items-center justify-center w-10 h-10 rounded-lg bg-blue-50 dark:bg-blue-900/20 hover:bg-blue-100 dark:hover:bg-blue-900/40 transition-colors"
           >
             <LogoMark className="w-7 h-auto" />
@@ -890,6 +900,9 @@ export default function StudioPage() {
                         {[...activeGroup.presets].sort((a,b) => a.minAmount - b.minAmount).map((preset: any) => (
                           <div 
                             key={preset.id} 
+                            // 마우스로만 고를 수 있던 행 → Tab으로 가서 Enter·Space로도 고르게 한다 (모양은 그대로)
+                            role="button" tabIndex={0} aria-pressed={currentAlertSettings.editingPresetId === preset.id} aria-label={`${preset.minAmount.toLocaleString()} 캐시 이상`}
+                            onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.currentTarget.click(); } }}
                             className={`flex items-center justify-between p-2 rounded-lg border cursor-pointer transition-colors shadow-sm ${currentAlertSettings.editingPresetId === preset.id ? 'border-blue-500 bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800'}`}
                             onClick={() => updateSettings(selectedWidget.id, { 
                               [alertSettingsKey]: {
@@ -931,6 +944,9 @@ export default function StudioPage() {
                       {['img-top', 'img-left', 'img-right'].map(layout => (
                         <button 
                           key={layout}
+                          // 아이콘만 있는 버튼이라 이름과 선택 상태를 화면 낭독기에 알린다
+                          aria-label={({ 'img-top': '이미지 위', 'img-left': '이미지 왼쪽', 'img-right': '이미지 오른쪽' } as Record<string, string>)[layout]}
+                          aria-pressed={editingPreset?.layout === layout}
                           className={`h-12 border rounded-lg flex flex-col items-center justify-center gap-1 shadow-sm transition-colors ${editingPreset?.layout === layout ? 'border-blue-500 bg-blue-50 dark:bg-blue-500/10 text-blue-500 dark:text-blue-400' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-400 dark:text-slate-500 hover:border-slate-300 dark:hover:border-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800'}`}
                           onClick={() => handleSettingChange({ layout })}
                         >
@@ -992,7 +1008,7 @@ export default function StudioPage() {
               <Accordion title="메시지 설정 (Message)">
                 <div className="space-y-4">
                   <FormGroup label="메시지 템플릿">
-                    <textarea 
+                    <textarea aria-label="메시지 템플릿" 
                       value={editingPreset?.template || ''}
                       onChange={(e) => handleSettingChange({ template: e.target.value })}
                       className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded px-3 py-2 text-sm text-slate-800 dark:text-slate-200 focus:outline-none focus:border-blue-500 min-h-[80px] resize-none"

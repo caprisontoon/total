@@ -127,7 +127,7 @@ export function LiveMonitor({ notify }: ScreenProps) {
             <Check key={s} label={s} checked={status[s]} onChange={() => setStatus({ ...status, [s]: !status[s] })} />))}</>) },
           { label: '검색어', content: (
             <div className="flex items-center gap-2">
-              <input className={`${inputCls} w-80`} placeholder="채널명 · 방송 제목 · CID" value={kw} onChange={(e) => setKw(e.target.value)} />
+              <input aria-label="검색어" className={`${inputCls} w-80`} placeholder="채널명 · 방송 제목 · CID" value={kw} onChange={(e) => setKw(e.target.value)} />
               <span className="text-[12px] text-slate-400">부분 일치</span>
             </div>) },
           { label: '이상 방송', content: <Check label="이상 감지된 방송만 보기" checked={onlyAnomaly} onChange={() => setOnlyAnomaly(!onlyAnomaly)} /> },
@@ -275,8 +275,8 @@ export function ChannelAdmin({ notify }: ScreenProps) {
         <FilterTable rows={[
           { label: '검색', content: (
             <div className="flex items-center gap-2 flex-wrap">
-              <Select value={field} onChange={setField} options={['전체', '채널명', '채널 ID', 'CID', '스트림키']} />
-              <input className={`${inputCls} w-80`} placeholder="스트림키는 일부만 입력해도 검색됩니다" value={kw} onChange={(e) => setKw(e.target.value)} />
+              <Select label="검색 항목" value={field} onChange={setField} options={['전체', '채널명', '채널 ID', 'CID', '스트림키']} />
+              <input aria-label="검색어" className={`${inputCls} w-80`} placeholder="스트림키는 일부만 입력해도 검색됩니다" value={kw} onChange={(e) => setKw(e.target.value)} />
             </div>) },
           { label: '채널 상태', content: (<>{(['정상', '정지', '폐쇄'] as const).map((s) => (
             <Check key={s} label={s} checked={st[s]} onChange={() => setSt({ ...st, [s]: !st[s] })} />))}</>) },
@@ -369,7 +369,7 @@ export function ChannelAdmin({ notify }: ScreenProps) {
             {susPeriod === '영구' && <p className="mt-2 text-[12px] text-red-600">영구 정지는 슈퍼관리자 권한이 필요합니다.</p>}
           </div>
           <div className="text-[13px] font-bold text-slate-700 mb-1.5">사유</div>
-          <textarea className={`${inputCls} w-full h-20 resize-none`} placeholder="크리에이터에게 통지될 사유를 입력하세요" value={susReason} onChange={(e) => setSusReason(e.target.value)} />
+          <textarea aria-label="정지 사유" className={`${inputCls} w-full h-20 resize-none`} placeholder="크리에이터에게 통지될 사유를 입력하세요" value={susReason} onChange={(e) => setSusReason(e.target.value)} />
         </Modal>
       )}
     </>
@@ -402,11 +402,11 @@ export function SessionAdmin({ notify }: ScreenProps) {
         <FilterTable rows={[
           { label: '기간', content: (
             <div className="flex items-center gap-2">
-              <input type="date" className={inputCls} value={from} onChange={(e) => setFrom(e.target.value)} />
+              <input aria-label="시작일" type="date" className={inputCls} value={from} onChange={(e) => setFrom(e.target.value)} />
               <span className="text-slate-400">~</span>
-              <input type="date" className={inputCls} value={to} onChange={(e) => setTo(e.target.value)} />
+              <input aria-label="종료일" type="date" className={inputCls} value={to} onChange={(e) => setTo(e.target.value)} />
             </div>) },
-          { label: '채널', content: <input className={`${inputCls} w-80`} placeholder="채널명 또는 CID" value={ch} onChange={(e) => setCh(e.target.value)} /> },
+          { label: '채널', content: <input aria-label="채널" className={`${inputCls} w-80`} placeholder="채널명 또는 CID" value={ch} onChange={(e) => setCh(e.target.value)} /> },
           { label: '종료 사유', content: (<>{(['정상', '타임아웃', '강제'] as const).map((r) => (
             <Check key={r} label={r} checked={reason[r]} onChange={() => setReason({ ...reason, [r]: !reason[r] })} />))}</>) },
         ]} />
@@ -493,7 +493,7 @@ export function SessionAdmin({ notify }: ScreenProps) {
           <p className="text-[13px] text-slate-600 mb-3">부적절한 제목 · 썸네일을 운영자가 직접 수정합니다. 수정 내역은 감사 로그에 남습니다.</p>
           <div className="space-y-3">
             <div><div className="text-[13px] font-bold text-slate-700 mb-1">방송 제목</div>
-              <input className={`${inputCls} w-full`} value={editTitle} onChange={(e) => setEditTitle(e.target.value)} /></div>
+              <input aria-label="방송 제목" className={`${inputCls} w-full`} value={editTitle} onChange={(e) => setEditTitle(e.target.value)} /></div>
             <div><div className="text-[13px] font-bold text-slate-700 mb-1">썸네일</div>
               <div className="flex items-center gap-2">
                 <div className="w-32 h-18 aspect-video rounded bg-slate-200" />
@@ -596,7 +596,7 @@ export function ReportAdmin({ notify }: ScreenProps) {
                 ))}
               </div>
               <div className="text-[13px] font-bold text-slate-700 mb-1">처리 메모</div>
-              <textarea className={`${inputCls} w-full h-16 resize-none`} value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="조치 사유 · 판단 근거" />
+              <textarea aria-label="처리 메모" className={`${inputCls} w-full h-16 resize-none`} value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="조치 사유 · 판단 근거" />
               <div className="mt-3 border rounded overflow-hidden" style={{ borderColor: AD.border }}>
                 <div className="px-3 py-1.5 text-[12px] font-bold text-slate-700" style={{ background: '#eaf0fa' }}>조치 단계 (안) — 이 채널 현재 {act.stacked >= 5 ? 5 : act.stacked}단계</div>
                 <table className="w-full">
@@ -650,8 +650,8 @@ export function ChatAdmin({ notify }: ScreenProps) {
       {tab === 'log' && (
         <Card>
           <FilterTable rows={[
-            { label: '채널 · 회차', content: <input className={`${inputCls} w-80`} placeholder="채널명 또는 CID" value={ch} onChange={(e) => setCh(e.target.value)} /> },
-            { label: '키워드 · 사용자', content: <input className={`${inputCls} w-80`} placeholder="메시지 내용 · 닉네임 · 사용자 ID" value={kw} onChange={(e) => setKw(e.target.value)} /> },
+            { label: '채널 · 회차', content: <input aria-label="채널 · 회차" className={`${inputCls} w-80`} placeholder="채널명 또는 CID" value={ch} onChange={(e) => setCh(e.target.value)} /> },
+            { label: '키워드 · 사용자', content: <input aria-label="키워드 · 사용자" className={`${inputCls} w-80`} placeholder="메시지 내용 · 닉네임 · 사용자 ID" value={kw} onChange={(e) => setKw(e.target.value)} /> },
             { label: '삭제 메시지', content: <Check label="삭제된 메시지 포함" checked={includeDeleted} onChange={() => setIncludeDeleted(!includeDeleted)} /> },
           ]} />
           <SearchButton onClick={() => { setQ({ kw, ch, includeDeleted }); pg.setPage(1); }} />
@@ -684,7 +684,7 @@ export function ChatAdmin({ notify }: ScreenProps) {
         <Card>
           <p className="text-[13px] text-slate-500 mb-3">서비스 공통 금칙어입니다. 크리에이터가 채널별로 등록하는 금칙어와는 별개로 적용됩니다.</p>
           <div className="flex items-center gap-2 mb-4">
-            <input className={`${inputCls} w-64`} placeholder="금칙어 입력" value={newWord} onChange={(e) => setNewWord(e.target.value)} />
+            <input aria-label="금칙어 입력" className={`${inputCls} w-64`} placeholder="금칙어 입력" value={newWord} onChange={(e) => setNewWord(e.target.value)} />
             {/* 이미 있는 금칙어는 다시 넣지 않는다 (같은 key가 둘 생기고, 삭제하면 둘 다 지워졌다) */}
             <ModalBtn tone="blue" onClick={() => { if (!newWord.trim() || words.includes(newWord.trim())) return; setWords([newWord.trim(), ...words]); setNewWord(''); notify('금칙어를 등록했습니다.'); }}>등록</ModalBtn>
           </div>
@@ -762,7 +762,7 @@ export function CategoryAdmin({ notify }: ScreenProps) {
         <Card>
           <h3 className="text-[15px] font-bold text-slate-800 mb-3">카테고리</h3>
           <div className="flex items-center gap-2 mb-3">
-            <input className={`${inputCls} w-52`} placeholder="카테고리명" value={name} onChange={(e) => setName(e.target.value)} />
+            <input aria-label="카테고리명" className={`${inputCls} w-52`} placeholder="카테고리명" value={name} onChange={(e) => setName(e.target.value)} />
             <ModalBtn tone="blue" onClick={() => { if (!name.trim()) return; setCats([...cats, { id: `cat_${cats.length + 1}`, name: name.trim(), order: cats.length + 1, visible: true, lives: 0, icon: '🆕' }]); setName(''); notify('카테고리를 등록했습니다.'); }}>등록</ModalBtn>
           </div>
           <DataTable head={[{ t: '순서', w: '110px' }, '대표 이미지', '카테고리', '진행 방송', '노출', { t: '관리', w: '100px' }]}>
@@ -970,8 +970,8 @@ export function PolicyAdmin({ notify }: ScreenProps) {
                 <Td center><b className="text-slate-800">{vals[p.key]}</b></Td>
                 <Td center>
                   {p.options
-                    ? <Select value={draft[p.key]} onChange={(v) => setDraft({ ...draft, [p.key]: v })} options={p.options} />
-                    : <input className={`${inputCls} w-40 text-center`} value={draft[p.key]} onChange={(e) => setDraft({ ...draft, [p.key]: e.target.value })} />}
+                    ? <Select label={p.label} value={draft[p.key]} onChange={(v) => setDraft({ ...draft, [p.key]: v })} options={p.options} />
+                    : <input aria-label={p.label} className={`${inputCls} w-40 text-center`} value={draft[p.key]} onChange={(e) => setDraft({ ...draft, [p.key]: e.target.value })} />}
                 </Td>
                 <Td center>{p.unit || '—'}</Td>
                 <Td center><Badge tone={p.apply === '즉시' ? 'red' : 'blue'}>{p.apply}</Badge></Td>
@@ -1109,7 +1109,7 @@ export function NoticeAdmin({ notify }: ScreenProps) {
             {maintenance ? '점검 모드 해제' : '점검 모드 활성화'}
           </ModalBtn>
         </div>
-        <input className={`${inputCls} w-full mt-3`} value={maintenanceMsg} onChange={(e) => setMaintenanceMsg(e.target.value)} placeholder="점검 안내 문구" />
+        <input aria-label="점검 안내 문구" className={`${inputCls} w-full mt-3`} value={maintenanceMsg} onChange={(e) => setMaintenanceMsg(e.target.value)} placeholder="점검 안내 문구" />
       </div>
       <Card className="mb-4">
         <h3 className="text-[15px] font-bold text-slate-800 mb-3">서비스 배너</h3>
@@ -1142,9 +1142,9 @@ export function NoticeAdmin({ notify }: ScreenProps) {
             <div><div className="text-[13px] font-bold text-slate-700 mb-1">대상</div>
               {['전체 채널', '선택 채널'].map((t) => <RadioOpt key={t} name="notice-target" label={t} checked={target === t} onChange={() => setTarget(t)} />)}</div>
             <div><div className="text-[13px] font-bold text-slate-700 mb-1">제목</div>
-              <input className={`${inputCls} w-full`} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="정책 변경 · 점검 안내 등" /></div>
+              <input aria-label="제목" className={`${inputCls} w-full`} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="정책 변경 · 점검 안내 등" /></div>
             <div><div className="text-[13px] font-bold text-slate-700 mb-1">내용</div>
-              <textarea className={`${inputCls} w-full h-28 resize-none`} placeholder="크리에이터 스튜디오 알림함에 전달됩니다." /></div>
+              <textarea aria-label="내용" className={`${inputCls} w-full h-28 resize-none`} placeholder="크리에이터 스튜디오 알림함에 전달됩니다." /></div>
           </div>
         </Modal>
       )}
@@ -1175,12 +1175,12 @@ export function AuditAdmin({ notify }: ScreenProps) {
         <FilterTable rows={[
           { label: '기간', content: (
             <div className="flex items-center gap-2">
-              <input type="date" className={inputCls} value={from} onChange={(e) => setFrom(e.target.value)} />
+              <input aria-label="시작일" type="date" className={inputCls} value={from} onChange={(e) => setFrom(e.target.value)} />
               <span className="text-slate-400">~</span>
-              <input type="date" className={inputCls} value={to} onChange={(e) => setTo(e.target.value)} />
+              <input aria-label="종료일" type="date" className={inputCls} value={to} onChange={(e) => setTo(e.target.value)} />
             </div>) },
-          { label: '행위', content: <Select value={action} onChange={setAction} options={actions} className="w-52" /> },
-          { label: '관리자 ID', content: <input className={`${inputCls} w-64`} placeholder="관리자 ID" value={admin} onChange={(e) => setAdmin(e.target.value)} /> },
+          { label: '행위', content: <Select label="행위" value={action} onChange={setAction} options={actions} className="w-52" /> },
+          { label: '관리자 ID', content: <input aria-label="관리자 ID" className={`${inputCls} w-64`} placeholder="관리자 ID" value={admin} onChange={(e) => setAdmin(e.target.value)} /> },
         ]} />
         <SearchButton onClick={() => { setQ({ action, admin, from, to }); pg.setPage(1); }} />
         <TableTools>

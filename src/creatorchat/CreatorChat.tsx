@@ -52,6 +52,21 @@ export default function CreatorChat({ chat, status, viewers, variant = 'inline',
   const viewBtnRef = useRef<HTMLButtonElement>(null);
   const viewMenuRef = useRef<HTMLDivElement>(null);
   const ctxRef = useRef<HTMLDivElement>(null);
+  // ⋮ 채팅 메뉴에서 연 시트(금칙어 설정 등)는 Esc로 한 단계 뒤로 간다. 예전에는 Esc가 듣지 않아 키보드로는 닫을 수 없었다.
+  // 입력칸 안에서 누른 Esc는 건너뛴다 — 쓰던 글이 버려지지 않게 하고, 채팅 입력칸의 Esc(답장 취소)와 겹치지 않게.
+  // 보기 메뉴나 ⋮ 메뉴가 열려 있으면 그쪽(아래 effect)이 먼저 닫힌다.
+  useEffect(() => {
+    if (sheet.kind === 'none' || viewMenu || ctx) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.isComposing) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
+      if (document.querySelector('[aria-modal="true"]')) return; // 위에 뜬 확인 창이 먼저
+      back();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [sheet.kind, viewMenu, ctx, back]);
   // 보기 메뉴 · 메시지 ⋮ 메뉴는 마우스를 떼는 것 말고도 Esc · 바깥 누르기로 닫는다(키보드 · 터치)
   useEffect(() => {
     if (!viewMenu && !ctx) return;
@@ -310,7 +325,7 @@ export default function CreatorChat({ chat, status, viewers, variant = 'inline',
 
         {/* ── 채널 조치 스트립 — 현재값 상시 노출, 누르면 해당 드릴인 (Kick §5) ── */}
         <div className="shrink-0 border-t border-slate-200 dark:border-slate-800">
-          <button onClick={() => setStripOpen((v) => !v)} className="w-full flex items-center gap-1.5 px-3 py-1 text-[10.5px] text-slate-400 hover:text-slate-600">
+          <button onClick={() => setStripOpen((v) => !v)} aria-expanded={stripOpen} className="w-full flex items-center gap-1.5 px-3 py-1 text-[10.5px] text-slate-400 hover:text-slate-600">
             채널 조치 {stripOpen ? <ChevronDown size={11} /> : <ChevronUp size={11} />}
             {!stripOpen && <span className="ml-auto truncate">{partShort} · 슬로우 {slowShort} · 금칙어 {p.bannedWords.length}</span>}
           </button>
@@ -351,7 +366,7 @@ export default function CreatorChat({ chat, status, viewers, variant = 'inline',
               {(['chat', 'notice', 'warn'] as const).map((t) => <button key={t} role="radio" aria-checked={msgType === t} onClick={() => setMsgType(t)} title={t === 'chat' ? '일반 채팅' : t === 'notice' ? '운영 메시지 — 파란 띠로 구분' : '경고 메시지 — 빨간 띠로 구분'} className={`px-1.5 py-1 rounded text-[10.5px] font-bold ${msgType === t ? (t === 'warn' ? 'bg-rose-500 text-white' : t === 'notice' ? 'bg-blue-500 text-white' : 'bg-white dark:bg-slate-700 text-slate-800 dark:text-white shadow-sm') : 'text-slate-500'}`}>{t === 'chat' ? '일반' : t === 'notice' ? '운영' : '경고'}</button>)}
             </div>
             <input ref={inputRef} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.nativeEvent.isComposing) return; /* 한글 조합 중 Enter는 조합 확정용 */ if (e.key === 'Enter') submit(); if (e.key === 'Escape') { setReplyTo(null); setEmojiOpen(false); } }}
-              disabled={!online} placeholder={online ? '채팅 입력 (c) · /명령어 · @멘션' : '방송 중에만 채팅할 수 있어요'}
+              disabled={!online} aria-label="채팅 입력" placeholder={online ? '채팅 입력 (c) · /명령어 · @멘션' : '방송 중에만 채팅할 수 있어요'}
               className="min-w-0 flex-1 rounded-full bg-slate-100 dark:bg-slate-800 px-3 py-1.5 text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50" />
             <IconBtn title="이모티콘" onClick={() => setEmojiOpen((v) => !v)} active={emojiOpen} disabled={!online} disabledReason="방송 중에만"><Smile size={16} /></IconBtn>
             <IconBtn title="시청자와 소통하기 — 투표 · Q&A · 공지" onClick={() => go({ kind: 'tools' })} disabled={!online} disabledReason="방송 중에만"><Plus size={16} /></IconBtn>

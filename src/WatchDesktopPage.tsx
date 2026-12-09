@@ -61,7 +61,7 @@ export default function WatchDesktopPage() {
         </div>
         <div className="hidden md:flex flex-1 max-w-md mx-6">
           <div className="flex items-center gap-2 w-full bg-black/40 border border-slate-700/60 rounded-full px-3 py-1.5">
-            <Search size={14} className="text-slate-500" /><input placeholder="라이브 · 크리에이터 검색" className="bg-transparent outline-none text-[13px] flex-1 placeholder:text-slate-600" />
+            <Search size={14} className="text-slate-500" /><input aria-label="라이브 · 크리에이터 검색" placeholder="라이브 · 크리에이터 검색" className="bg-transparent outline-none text-[13px] flex-1 placeholder:text-slate-600" />
           </div>
         </div>
         <div className="flex items-center gap-4">
@@ -113,7 +113,7 @@ function HomeGrid({ onOpen }: { onOpen: (i: number) => void }) {
           {PLATFORM_TABS.map((t, i) => (
             <button key={t} onClick={() => setPt(i)} className={`px-3.5 py-1.5 rounded-full text-[13px] font-medium transition-colors ${pt === i ? 'text-[#062631]' : 'bg-white/5 text-slate-400 hover:text-white'}`} style={pt === i ? { background: ACCENT } : undefined}>{t}</button>
           ))}
-          <select className="ml-auto bg-white/5 border border-slate-700 rounded-md px-2.5 py-1.5 text-[12px] text-slate-300"><option>시청자 높은순</option><option>후원 많은순</option><option>최신순</option></select>
+          <select aria-label="정렬" className="ml-auto bg-white/5 border border-slate-700 rounded-md px-2.5 py-1.5 text-[12px] text-slate-300"><option>시청자 높은순</option><option>후원 많은순</option><option>최신순</option></select>
         </div>
         <div className="flex items-center gap-1.5 flex-wrap">
           {CATS.map((c, i) => (

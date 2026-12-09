@@ -74,7 +74,7 @@ export default function LivePage() {
           {/* 좁은 화면에서는 헤더 검색창이 숨으므로 목록 위에 검색창을 둔다 */}
           <div className="relative md:hidden w-40">
             <SearchIcon size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="검색"
+            <input aria-label="라이브 검색" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="검색"
               className="pl-9 pr-3 py-2 w-full bg-slate-100 dark:bg-slate-800 rounded-full text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500" />
           </div>
         </div>
@@ -108,7 +108,7 @@ export default function LivePage() {
               </button>
             ))}
           </div>
-          <select value={sort} onChange={(e) => setSort(e.target.value as (typeof SORTS)[number])}
+          <select aria-label="정렬" value={sort} onChange={(e) => setSort(e.target.value as (typeof SORTS)[number])}
             className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-[13px] text-slate-600 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500">
             {SORTS.map((s) => <option key={s}>{s}</option>)}
           </select>

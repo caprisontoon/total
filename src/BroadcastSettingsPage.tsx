@@ -362,7 +362,7 @@ export default function BroadcastSettingsPage({ mode = 'manage' }: { mode?: Page
 
             {/* 인라인 가이드 */}
             <div className="mt-4 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
-              <button onClick={() => setGuideOpen(!guideOpen)} className="w-full flex items-center justify-between px-4 py-3 text-sm font-bold text-slate-800 dark:text-slate-100 bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800">
+              <button onClick={() => setGuideOpen(!guideOpen)} aria-expanded={guideOpen} className="w-full flex items-center justify-between px-4 py-3 text-sm font-bold text-slate-800 dark:text-slate-100 bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800">
                 <span className="flex items-center gap-2"><Info size={15} className="text-blue-500" /> {PROGRAMS.find((p) => p.id === program)!.name} 설정 가이드</span>
                 {guideOpen ? <ChevronUp size={16} className="text-slate-400" /> : <ChevronDown size={16} className="text-slate-400" />}
               </button>
@@ -388,7 +388,7 @@ export default function BroadcastSettingsPage({ mode = 'manage' }: { mode?: Page
           <Card ref={secRefs.info} step="1" title="방송 정보" desc="라이브 목록과 채널 페이지에 표시됩니다. 방송 중에도 바꿀 수 있고, 저장하면 즉시 반영돼요." badge={isOnAir ? '방송 중 변경 가능' : undefined}>
             <div className="space-y-5">
               <Field label="제목" right={<span className={`text-xs tabular-nums ${form.title.length > MAX_TITLE ? 'text-red-500' : 'text-slate-400'}`}>{form.title.length}/{MAX_TITLE}</span>}>
-                <input value={form.title} onChange={(e) => set('title', e.target.value.slice(0, MAX_TITLE))} placeholder={`미입력 시 채널명(${CHANNEL_NAME})으로 표시됩니다`} className={inputCls} />
+                <input aria-label="방송 제목" value={form.title} onChange={(e) => set('title', e.target.value.slice(0, MAX_TITLE))} placeholder={`미입력 시 채널명(${CHANNEL_NAME})으로 표시됩니다`} className={inputCls} />
               </Field>
               <Field label="카테고리" right={<span className="text-xs text-slate-400">하나만 선택</span>}>
                 <div className="flex flex-wrap gap-1.5">
@@ -403,7 +403,7 @@ export default function BroadcastSettingsPage({ mode = 'manage' }: { mode?: Page
                     <span key={t} className="inline-flex items-center gap-1 pl-2.5 pr-1.5 py-1 rounded-full bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 text-xs font-bold">#{t}<button onClick={() => set('tags', form.tags.filter((x) => x !== t))} className="hover:text-red-500 rounded-full" aria-label={`#${t} 태그 삭제`}><X size={12} /></button></span>
                   ))}
                   {form.tags.length < MAX_TAGS && (
-                    <input value={tagInput} onChange={(e) => setTagInput(e.target.value)} onKeyDown={(e) => { if (e.nativeEvent.isComposing) return; /* 한글 조합 중 Enter는 조합 확정용이라 건너뛴다 */ if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addTag(); } }} onBlur={addTag} placeholder={form.tags.length ? '태그 추가' : '태그 입력 후 Enter'} className="flex-1 min-w-[120px] bg-transparent text-sm px-1 py-1 outline-none text-slate-700 dark:text-slate-200 placeholder:text-slate-400" />
+                    <input aria-label="태그 추가" value={tagInput} onChange={(e) => setTagInput(e.target.value)} onKeyDown={(e) => { if (e.nativeEvent.isComposing) return; /* 한글 조합 중 Enter는 조합 확정용이라 건너뛴다 */ if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addTag(); } }} onBlur={addTag} placeholder={form.tags.length ? '태그 추가' : '태그 입력 후 Enter'} className="flex-1 min-w-[120px] bg-transparent text-sm px-1 py-1 outline-none text-slate-700 dark:text-slate-200 placeholder:text-slate-400" />
                   )}
                 </div>
               </Field>
@@ -432,9 +432,10 @@ export default function BroadcastSettingsPage({ mode = 'manage' }: { mode?: Page
                 <Segmented value={form.chat} onChange={(v) => set('chat', v as Form['chat'])} options={[['all', '전체'], ['follower', '팔로워만'], ['off', '사용 안 함']]} />
               </Field>
               <Field label="슬로우 모드" right={<span className="text-xs text-slate-400">연속 채팅 간격</span>}>
+                {/* 채팅을 끄면 흐리게만 하면 키보드(Tab+Enter)로는 여전히 바뀌었다 → 버튼 자체를 disabled로 막는다 */}
                 <div className={`flex flex-wrap gap-1.5 ${form.chat === 'off' ? 'opacity-40 pointer-events-none' : ''}`}>
                   {SLOW_MODES.map((s) => (
-                    <button key={s} onClick={() => set('slow', s)} className={`px-3 py-1.5 rounded-lg text-[13px] font-semibold transition-colors ${form.slow === s ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'}`}>{s === 0 ? '사용 안 함' : `${s}초`}</button>
+                    <button key={s} onClick={() => set('slow', s)} disabled={form.chat === 'off'} className={`px-3 py-1.5 rounded-lg text-[13px] font-semibold transition-colors ${form.slow === s ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'}`}>{s === 0 ? '사용 안 함' : `${s}초`}</button>
                   ))}
                 </div>
               </Field>
@@ -521,7 +522,7 @@ export default function BroadcastSettingsPage({ mode = 'manage' }: { mode?: Page
         <aside className="flex flex-col gap-4 min-h-0 xl:sticky xl:top-14 xl:h-[calc(100vh-10.5rem)]">
           {/* 미리보기 — 방송 중엔 접혀서 채팅에 공간을 준다 */}
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#181a20] shadow-sm overflow-hidden shrink-0">
-            <button onClick={() => setPreviewOpen(!previewOpen)} className="w-full flex items-center justify-between px-4 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/60">
+            <button onClick={() => setPreviewOpen(!previewOpen)} aria-expanded={previewOpen} className="w-full flex items-center justify-between px-4 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/60">
               <span className="text-sm font-bold text-slate-800 dark:text-slate-100">시청자에게 보이는 모습</span>
               <span className="flex items-center gap-2 text-[10px] font-bold text-slate-400">{!previewOpen && <span className="truncate max-w-[140px] text-slate-500 font-medium">{displayTitle}</span>}{previewOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}</span>
             </button>

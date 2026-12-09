@@ -296,6 +296,9 @@ export default function CreatorPage() {
                       key={video.id} 
                       className="bg-white dark:bg-[#181a20] border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden cursor-pointer group"
                       onClick={() => setSelectedVideo(video)}
+                      // 마우스로만 열리던 영상 카드 → Tab으로 가서 Enter·Space로도 연다 (모양은 그대로)
+                      role="button" tabIndex={0} aria-label={video.title}
+                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedVideo(video); } }}
                     >
                       <div className="relative aspect-video bg-slate-900">
                         <img src={video.thumbnail} alt={video.title} className="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity" />
@@ -325,9 +328,10 @@ export default function CreatorPage() {
             {/* Form Content */}
             <div className="space-y-6">
               <div className="flex items-center gap-4">
-                <label className="w-24 text-sm font-bold text-slate-700 dark:text-slate-300 shrink-0">이름</label>
+                <label htmlFor="donate-name" className="w-24 text-sm font-bold text-slate-700 dark:text-slate-300 shrink-0">이름</label>
                 <div className="flex-1 relative">
                   <input 
+                    id="donate-name"
                     type="text" 
                     defaultValue={ME.name}
                     className="w-full px-4 py-2.5 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
@@ -344,9 +348,10 @@ export default function CreatorPage() {
               </div>
 
               <div className="flex items-center gap-4">
-                <label className="w-24 text-sm font-bold text-slate-700 dark:text-slate-300 shrink-0">후원금액</label>
+                <label htmlFor="donate-amount" className="w-24 text-sm font-bold text-slate-700 dark:text-slate-300 shrink-0">후원금액</label>
                 <div className="flex-1 relative">
                   <input 
+                    id="donate-amount"
                     type="text" 
                     defaultValue="500 캐시"
                     className="w-full px-4 py-2.5 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
@@ -355,9 +360,10 @@ export default function CreatorPage() {
               </div>
 
               <div className="flex items-start gap-4">
-                <label className="w-24 text-sm font-bold text-slate-700 dark:text-slate-300 shrink-0 pt-3">텍스트 내용</label>
+                <label htmlFor="donate-text" className="w-24 text-sm font-bold text-slate-700 dark:text-slate-300 shrink-0 pt-3">텍스트 내용</label>
                 <div className="flex-1 relative">
                   <textarea 
+                    id="donate-text"
                     rows={4}
                     className="w-full px-4 py-3 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 resize-none"
                   ></textarea>

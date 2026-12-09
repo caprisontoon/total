@@ -255,7 +255,7 @@ export default function LiveChat({ onHide }: { onHide?: () => void }) {
           <input
             ref={inputRef} value={input} onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) send(); }}
-            maxLength={100} disabled={frozen || cooling} placeholder="채팅 입력 (c)"
+            maxLength={100} disabled={frozen || cooling} placeholder="채팅 입력 (c)" aria-label="채팅 입력"
             className="min-w-0 flex-1 rounded-full border border-chat-line bg-chat-panel-2 px-3 py-1.5 text-[13px] text-chat-ink placeholder:text-chat-ink-3 focus:outline-none focus:border-chat-accent disabled:opacity-50" />
           <span className="shrink-0 w-11 text-right text-[10px] tabular-nums text-chat-ink-3">{input.length}/100</span>
           <button onClick={send} disabled={frozen || cooling || !input.trim()}

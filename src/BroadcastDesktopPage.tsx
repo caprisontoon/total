@@ -178,7 +178,7 @@ function Editor({ scene, setScene, source, setSource, live, setLive, studio, set
             </Dock>
             <Dock title="장면 전환">
               <div className="p-1 space-y-1.5">
-                <select className="w-full bg-black/30 border border-slate-700 rounded px-2 py-1.5 text-[12px]"><option>페이드</option><option>컷</option><option>슬라이드</option></select>
+                <select aria-label="전환 효과" className="w-full bg-black/30 border border-slate-700 rounded px-2 py-1.5 text-[12px]"><option>페이드</option><option>컷</option><option>슬라이드</option></select>
                 <div className="flex items-center justify-between text-[11px] text-slate-400"><span>지속</span><span>300ms</span></div>
                 <button onClick={() => setStudio(!studio)} className={`w-full py-1.5 rounded text-[12px] font-medium transition-colors ${studio ? 'text-white' : 'bg-white/5 text-slate-300'}`} style={studio ? { background: ACCENT, color: '#062631' } : undefined}>
                   스튜디오 모드 {studio ? 'ON' : 'OFF'}
@@ -493,8 +493,9 @@ function CtrlBtn({ icon: Icon, children }: { icon: any; children: React.ReactNod
 function Shell({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
   return <div className="flex-1 overflow-y-auto p-6"><h1 className="text-lg font-bold text-white">{title}</h1><p className="text-[12px] text-slate-500 mb-5">{subtitle}</p>{children}</div>;
 }
+// 바깥을 <label>로 감싸서 안쪽 입력칸(한 칸씩만 들어감)이 이 라벨 이름으로 읽히게 한다. block이라 모양은 예전 div와 같다.
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return <div><div className="text-[12px] text-slate-400 mb-1.5">{label}</div><div className="flex items-center">{children}</div></div>;
+  return <label className="block"><div className="text-[12px] text-slate-400 mb-1.5">{label}</div><div className="flex items-center">{children}</div></label>;
 }
 function Select({ options }: { options: string[] }) {
   return <select className="bg-[#0f1217] border border-slate-700 rounded px-3 py-1.5 text-[13px] w-full max-w-sm text-slate-200">{options.map((o) => <option key={o}>{o}</option>)}</select>;

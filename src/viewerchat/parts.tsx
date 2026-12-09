@@ -138,7 +138,7 @@ export function NoticeBar({ notice, canEdit, onSave, onRemove }: {
       <span className="text-[12px] leading-5 shrink-0">📢</span>
       {editing ? (
         <>
-          <input autoFocus value={draft} onChange={(e) => setDraft(e.target.value)}
+          <input autoFocus aria-label="공지 수정" value={draft} onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) save(); if (e.key === 'Escape') setEditing(false); }}
             className="flex-1 min-w-0 bg-chat-panel border border-chat-line rounded px-1.5 py-0.5 text-[12px] text-chat-ink focus:outline-none" />
           <button onClick={save} className="shrink-0 text-[11px] font-bold text-chat-accent">저장</button>

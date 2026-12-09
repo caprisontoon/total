@@ -150,7 +150,7 @@ function Channel({ liveId }: { liveId: string }) {
                       <div className="text-xs opacity-70 mt-1">외부 방송은 해당 플랫폼 임베드 플레이어를 사용합니다</div>
                     </div>
                   ) : (
-                    <button onClick={() => setPlaying(!playing)} className="text-white/70 hover:text-white transition-colors">
+                    <button onClick={() => setPlaying(!playing)} aria-label={playing ? '일시정지' : '재생'} className="text-white/70 hover:text-white transition-colors">
                       {playing ? <Pause size={56} className="opacity-0 group-hover/player:opacity-100 transition-opacity" /> : <Play size={64} />}
                     </button>
                   )}
@@ -412,7 +412,7 @@ function Channel({ liveId }: { liveId: string }) {
                   <div className="font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5"><Gauge size={15} className="text-amber-500" /> 업로드 대역폭 상한</div>
                   <span className="font-bold tabular-nums text-amber-700 dark:text-amber-300">{gridCap} Mbps</span>
                 </div>
-                <input type="range" min={1} max={20} value={gridCap} onChange={(e) => setGridCap(Number(e.target.value))} className="w-full accent-amber-500" />
+                <input type="range" aria-label="업로드 대역폭" min={1} max={20} value={gridCap} onChange={(e) => setGridCap(Number(e.target.value))} className="w-full accent-amber-500" />
                 <div className="flex justify-between text-[11px] text-slate-500 mt-1"><span>1 Mbps · 절약</span><span>20 Mbps · 최대 기여</span></div>
                 <p className="text-xs text-slate-500 mt-2">그리드는 내 업로드 대역폭을 사용합니다. 공용 회선이나 데이터 제한이 있는 환경이라면 상한을 낮게 두세요. 설치 후 언제든 조정 · 해제할 수 있습니다.</p>
               </div>

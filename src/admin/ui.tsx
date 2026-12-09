@@ -77,9 +77,10 @@ export function Radio({ label, checked, onChange, name }: { label: string; check
   );
 }
 export const inputCls = 'border border-slate-300 rounded-[3px] px-3 py-1.5 text-[13px] text-slate-700 focus:outline-none focus:border-[#4a7fd4]';
-export function Select({ value, onChange, options, className = '' }: { value: string; onChange: (v: string) => void; options: string[]; className?: string }) {
+// label: 화면 낭독기가 읽을 이름. 보이는 라벨과 이어져 있지 않은 select에 준다.
+export function Select({ value, onChange, options, className = '', label }: { value: string; onChange: (v: string) => void; options: string[]; className?: string; label?: string }) {
   return (
-    <select value={value} onChange={(e) => onChange(e.target.value)} className={`${inputCls} bg-white ${className}`}>
+    <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className={`${inputCls} bg-white ${className}`}>
       {options.map((o) => <option key={o}>{o}</option>)}
     </select>
   );

@@ -58,7 +58,7 @@ const PresetItem = ({ label, desc, isChecked = true, onDelete, onChangeDesc, onT
       <span className="text-sm font-bold text-slate-700 dark:text-slate-300 truncate">{label}</span>
     </div>
     <div className="flex-1 w-full sm:w-auto sm:px-4">
-      <input 
+      <input aria-label={`${label} 조건`} 
         type="text" 
         value={desc} 
         onChange={(e) => onChangeDesc?.(e.target.value)}
@@ -510,7 +510,7 @@ export default function DashboardPage() {
              <div className="flex flex-col sm:flex-row items-center gap-4 bg-white dark:bg-[#181a20] border border-slate-200 dark:border-slate-800 p-4 rounded-2xl shadow-sm mb-8">
                <div className="w-full sm:w-48 shrink-0">
                  <div className="relative">
-                   <select className="w-full appearance-none bg-transparent border-none focus:ring-0 text-sm font-bold text-slate-700 dark:text-slate-200 pl-4 pr-8 py-2 cursor-pointer">
+                   <select aria-label="URL 종류" className="w-full appearance-none bg-transparent border-none focus:ring-0 text-sm font-bold text-slate-700 dark:text-slate-200 pl-4 pr-8 py-2 cursor-pointer">
                      <option>통합 알림 URL</option>
                    </select>
                    <ChevronDown size={16} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
@@ -685,18 +685,18 @@ export default function DashboardPage() {
                    </SettingRow>
                    <SettingRow label="알림 효과">
                      <div className="flex flex-col sm:flex-row items-center gap-3 w-full max-w-md">
-                       <select className="w-full sm:flex-1 border rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-600">
+                       <select aria-label="등장 효과" className="w-full sm:flex-1 border rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-600">
                          <option>Fade In</option>
                        </select>
                        <span className="text-slate-400 hidden sm:block">~</span>
-                       <select className="w-full sm:flex-1 border rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-600">
+                       <select aria-label="퇴장 효과" className="w-full sm:flex-1 border rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-600">
                          <option>Fade Out</option>
                        </select>
                      </div>
                    </SettingRow>
                     <SettingRow label="텍스트 애니메이션">
                      <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 w-full max-w-md">
-                       <select className="w-full sm:flex-1 border rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-600">
+                       <select aria-label="텍스트 애니메이션" className="w-full sm:flex-1 border rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-600">
                          <option>Pulse</option>
                        </select>
                        <button className="w-full sm:w-auto px-4 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap">텍스트 효과 미리보기</button>
@@ -768,18 +768,18 @@ export default function DashboardPage() {
                      <div className="p-4 space-y-2">
                        <div className="flex gap-2">
                          <div className="relative w-1/2">
-                           <select className="w-full appearance-none bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-lg pl-3 pr-8 py-2 text-sm font-bold text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                           <select aria-label="미리보기 후원 종류" className="w-full appearance-none bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-lg pl-3 pr-8 py-2 text-sm font-bold text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500">
                              <option>텍스트 후원</option>
                            </select>
                            <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                          </div>
                          <div className="relative w-1/2">
-                           <input type="text" className="w-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-lg pl-3 pr-10 py-2 text-sm font-bold text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 text-right" />
+                           <input aria-label="미리보기 후원 금액" type="text" className="w-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-lg pl-3 pr-10 py-2 text-sm font-bold text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 text-right" />
                            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-500">캐시</span>
                          </div>
                        </div>
                        
-                       <input type="text" defaultValue="테스트 입니다." className="w-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                       <input aria-label="미리보기 메시지" type="text" defaultValue="테스트 입니다." className="w-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500" />
                        
                        {/* [서버 연결] 실서버: POST /widgets/alertbox/test (테스트 알림 발송) — 지금은 눌러도 아무 동작이 없다. */}
                        <button className="w-full py-2.5 bg-[#3b82f6] hover:bg-blue-600 text-white font-bold rounded-lg transition-colors mt-1">
@@ -819,7 +819,7 @@ export default function DashboardPage() {
                     <div className="flex items-center gap-3 flex-1">
                       <Menu size={16} className="text-slate-400 cursor-grab shrink-0" />
                       {isEditingGroupName && editingGroupId === group.id ? (
-                        <input
+                        <input aria-label="그룹 이름"
                           type="text"
                           value={editingGroupName}
                           onChange={(e) => setEditingGroupName(e.target.value)}

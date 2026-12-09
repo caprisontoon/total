@@ -27,8 +27,9 @@ export function Chip({ children, tone = 'blue', title }: { children: React.React
 export function IconBtn({ children, title, onClick, active, disabled, disabledReason, badge }: {
   children: React.ReactNode; title: string; onClick?: () => void; active?: boolean; disabled?: boolean; disabledReason?: string; badge?: number | string;
 }) {
+  // 숫자 배지가 있으면 화면 낭독기가 버튼 이름 대신 숫자('2')만 읽었다 → 이름을 직접 주고 숫자는 뒤에 붙인다
   return (
-    <button title={disabled && disabledReason ? `${title} — ${disabledReason}` : title} onClick={onClick} disabled={disabled} aria-pressed={active}
+    <button title={disabled && disabledReason ? `${title} — ${disabledReason}` : title} aria-label={badge !== undefined && badge !== 0 ? `${title} (${badge})` : title} onClick={onClick} disabled={disabled} aria-pressed={active}
       className={`relative p-1.5 rounded-md transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${active ? 'text-blue-600 bg-blue-50 dark:bg-blue-900/30' : 'text-slate-400 hover:text-slate-800 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
       {children}
       {badge !== undefined && badge !== 0 && <span className="absolute -top-0.5 -right-0.5 min-w-[14px] h-[14px] px-0.5 rounded-full bg-red-500 text-white text-[9px] font-bold flex items-center justify-center tabular-nums">{badge}</span>}

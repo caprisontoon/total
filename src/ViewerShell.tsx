@@ -118,7 +118,7 @@ export default function ViewerShell({
                     value={search ?? ''}
                     onChange={(e) => onSearch?.(e.target.value)}
                     readOnly={!onSearch}
-                    placeholder="라이브 · 크리에이터 검색"
+                    placeholder="라이브 · 크리에이터 검색" aria-label="라이브 · 크리에이터 검색"
                     className="pl-9 pr-4 py-2 bg-slate-100 dark:bg-slate-800 rounded-full text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 w-64" />
                 </div>
                 <button aria-label="알림" className="p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full relative">
