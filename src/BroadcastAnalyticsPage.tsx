@@ -1,8 +1,9 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { broadcastApi, type EndReason, type Session } from './api/broadcast';
 import {
-  Calendar, Download, Info, ChevronDown, ArrowUpDown, ArrowUp, ArrowDown, CheckCircle2, ExternalLink, Coins, Sparkles,
-  AlertTriangle, ShieldAlert, WifiOff, Activity, Gauge, Users, Clock, Radio, MessageSquare,
-  Tag, Type, LayoutGrid, RotateCcw, TrendingUp, X,
+  Calendar, Download, Info, ArrowUpDown, ArrowUp, ArrowDown, CheckCircle2, ExternalLink, Coins, Sparkles,
+  AlertTriangle, ShieldAlert, WifiOff, Activity, Gauge, Users, Clock, Radio,
+  Tag, Type, LayoutGrid, RotateCcw, TrendingUp,
 } from 'lucide-react';
 
 // 방송 분석 — 「방송 분석 기능정의서」 17개 항목 기준. 와이어프레임 대신 UX를 새로 설계했다.
@@ -15,52 +16,17 @@ import {
 // 색 규칙(데이터 시각화 가이드 검증 완료)
 //  · 시청자 추이 = 단일 시리즈 → 카테고리 슬롯 1 (#2a78d6 light / #3987e5 dark). 단일 시리즈라 범례 없음.
 //  · 종료 사유 · 일시중단 = 상태색 → 반드시 아이콘 + 라벨과 함께. 색만으로 의미를 전달하지 않는다.
+//
+// 회차 원본(지표 · 후원 · 일시중단 · 정보 변경)과 시청자 추이는 src/api/broadcast.ts 로 받아 온다(지금은 목업).
 
-const SERIES = '#2a78d6';
-const SERIES_DARK = '#3987e5';
+// 회차 목록 — 모듈을 불러올 때 한 번만 받아 둔다(원래 모듈 최상위 상수였던 것과 같은 참조).
+const SESSIONS = broadcastApi.sessions();
 
-type EndReason = 'normal' | 'timeout' | 'forced';
 const END_META: Record<EndReason, { label: string; icon: any; cls: string; desc: string }> = {
   normal:  { label: '정상',      icon: CheckCircle2, cls: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-400', desc: '송출 프로그램에서 정상 종료' },
   timeout: { label: '타임아웃',  icon: AlertTriangle, cls: 'bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-400',      desc: '재접속 허용 시간 90초 초과로 자동 종료' },
   forced:  { label: '강제 종료', icon: ShieldAlert,   cls: 'bg-red-50 text-red-700 dark:bg-red-900/20 dark:text-red-400',              desc: '운영자 조치로 종료' },
 };
-
-type Suspend = { atMin: number; durSec: number; recovered: boolean };
-type InfoChange = { atMin: number; field: '제목' | '카테고리' | '태그'; before: string; after: string };
-// 후원 이벤트 — 회차 경과 시간(atMin) 기준. 벤치마킹 §5-1 "어떤 순간이 후원을 만들었는가"의 축.
-// 다시보기 딥링크는 2단계지만, 경과 시간축과 후원 시각을 잇는 필드는 지금 확보해야 소급이 된다(§10-5).
-type Donation = { atMin: number; amount: number; nick: string; kind: '일반' | '영상' | '룰렛' | '미션' };
-type Session = {
-  id: string; startedAt: string; title: string; category: string; durationMin: number;
-  peak: number; avg: number; unique: number; chats: number; end: EndReason; endNote?: string;
-  bitrate: number; latency: number; suspends: Suspend[]; changes: InfoChange[]; donations: Donation[]; seed: number;
-};
-
-const SESSIONS: Session[] = [
-  { id: 's12', startedAt: '2026-09-16 20:03', title: '오늘도 겜방 ㅎㅎ', category: '게임', durationMin: 134, peak: 1502, avg: 612, unique: 3801, chats: 340, end: 'normal', bitrate: 6000, latency: 2.1, seed: 7, donations: [{ atMin: 18, amount: 5000, nick: '방울토마토', kind: '일반' }, { atMin: 61, amount: 10000, nick: '가을하늘', kind: '일반' }, { atMin: 64, amount: 30000, nick: '열혈나나팬', kind: '영상' }, { atMin: 66, amount: 5000, nick: '민트초코', kind: '일반' }, { atMin: 67, amount: 20000, nick: '출근중', kind: '룰렛' }, { atMin: 90, amount: 3000, nick: '밤샘러', kind: '일반' }, { atMin: 121, amount: 50000, nick: '열혈나나팬', kind: '미션' }],
-    suspends: [{ atMin: 42, durSec: 38, recovered: true }, { atMin: 97, durSec: 34, recovered: true }],
-    changes: [{ atMin: 0, field: '제목', before: '—', after: '오늘도 겜방 ㅎㅎ' }, { atMin: 63, field: '카테고리', before: '토크', after: '게임' }, { atMin: 88, field: '태그', before: '#겜방', after: '#겜방 #신작' }] },
-  { id: 's11', startedAt: '2026-09-15 19:55', title: '신작 첫인상', category: '게임', durationMin: 108, peak: 1204, avg: 540, unique: 2910, chats: 285, end: 'normal', bitrate: 5800, latency: 2.3, seed: 3, donations: [{ atMin: 12, amount: 5000, nick: '해방촌주민', kind: '일반' }, { atMin: 44, amount: 10000, nick: '사진사', kind: '일반' }, { atMin: 46, amount: 10000, nick: '자두사랑', kind: '영상' }, { atMin: 95, amount: 5000, nick: '퇴근길', kind: '일반' }],
-    suspends: [{ atMin: 70, durSec: 52, recovered: true }],
-    changes: [{ atMin: 0, field: '제목', before: '—', after: '신작 첫인상' }] },
-  { id: 's10', startedAt: '2026-09-14 21:10', title: '저스트채팅', category: '토크', durationMin: 41, peak: 455, avg: 210, unique: 980, chats: 120, end: 'timeout', endNote: '재접속 허용 시간 90초를 초과해 자동 종료되었습니다.', bitrate: 4200, latency: 3.4, seed: 11, donations: [{ atMin: 9, amount: 3000, nick: '여행덕후', kind: '일반' }],
-    suspends: [{ atMin: 22, durSec: 47, recovered: true }, { atMin: 39, durSec: 90, recovered: false }],
-    changes: [{ atMin: 0, field: '제목', before: '—', after: '저스트채팅' }] },
-  { id: 's09', startedAt: '2026-09-13 20:00', title: '노래 방송', category: '음악', durationMin: 182, peak: 892, avg: 430, unique: 2240, chats: 410, end: 'normal', bitrate: 6000, latency: 2.0, seed: 5, donations: [{ atMin: 30, amount: 10000, nick: '건반요정', kind: '일반' }, { atMin: 74, amount: 5000, nick: '항공권사냥꾼', kind: '일반' }, { atMin: 118, amount: 20000, nick: '배낭러', kind: '영상' }, { atMin: 122, amount: 50000, nick: '유럽가고싶다', kind: '미션' }, { atMin: 125, amount: 10000, nick: '대기중', kind: '일반' }, { atMin: 160, amount: 5000, nick: '여행덕후', kind: '일반' }],
-    suspends: [], changes: [{ atMin: 0, field: '제목', before: '—', after: '노래 방송' }, { atMin: 120, field: '태그', before: '#노래', after: '#노래 #신청곡' }] },
-  { id: 's08', startedAt: '2026-09-12 19:30', title: '그림 방송', category: '아트', durationMin: 75, peak: 310, avg: 180, unique: 640, chats: 88, end: 'forced', endNote: '운영자 조치 — 정책 위반 신고 접수에 따른 강제 종료', bitrate: 5200, latency: 2.8, seed: 2, donations: [],
-    suspends: [{ atMin: 31, durSec: 25, recovered: true }],
-    changes: [{ atMin: 0, field: '제목', before: '—', after: '그림 방송' }] },
-  { id: 's07', startedAt: '2026-09-10 20:20', title: '엑셀 방송 시즌 오픈', category: '토크', durationMin: 156, peak: 1310, avg: 588, unique: 3120, chats: 512, end: 'normal', bitrate: 6000, latency: 1.9, seed: 13, donations: [{ atMin: 5, amount: 10000, nick: '방울토마토', kind: '일반' }, { atMin: 40, amount: 30000, nick: '열혈나나팬', kind: '룰렛' }, { atMin: 41, amount: 10000, nick: '가을하늘', kind: '일반' }, { atMin: 43, amount: 100000, nick: '코디요정', kind: '미션' }, { atMin: 44, amount: 5000, nick: '지나가던1인', kind: '일반' }, { atMin: 110, amount: 20000, nick: '민트초코', kind: '영상' }, { atMin: 140, amount: 5000, nick: '출근중', kind: '일반' }],
-    suspends: [{ atMin: 88, durSec: 41, recovered: true }],
-    changes: [{ atMin: 0, field: '제목', before: '—', after: '엑셀 방송 시즌 오픈' }] },
-  { id: 's06', startedAt: '2026-09-08 21:00', title: '심야 토크', category: '토크', durationMin: 96, peak: 640, avg: 305, unique: 1480, chats: 196, end: 'normal', bitrate: 5600, latency: 2.4, seed: 8, donations: [{ atMin: 50, amount: 5000, nick: '밤샘러', kind: '일반' }, { atMin: 80, amount: 10000, nick: '가을하늘', kind: '일반' }],
-    suspends: [], changes: [{ atMin: 0, field: '제목', before: '—', after: '심야 토크' }] },
-  { id: 's05', startedAt: '2026-09-05 19:40', title: '먹방 챌린지', category: '먹방', durationMin: 63, peak: 720, avg: 350, unique: 1620, chats: 240, end: 'normal', bitrate: 5900, latency: 2.2, seed: 4, donations: [{ atMin: 20, amount: 10000, nick: '하나', kind: '일반' }, { atMin: 22, amount: 5000, nick: '카밀마녀', kind: '일반' }, { atMin: 55, amount: 30000, nick: '깨꿈온', kind: '영상' }],
-    suspends: [{ atMin: 25, durSec: 30, recovered: true }],
-    changes: [{ atMin: 0, field: '제목', before: '—', after: '먹방 챌린지' }] },
-];
 
 const PRESETS = [{ d: 7, label: '최근 7일' }, { d: 30, label: '최근 30일' }, { d: 90, label: '최근 90일' }];
 
@@ -84,23 +50,6 @@ const fmtDur = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')
 const fmtSec = (s: number) => (s >= 60 ? `${Math.floor(s / 60)}분 ${s % 60}초` : `${s}초`);
 const nf = (n: number) => n.toLocaleString('ko-KR');
 
-// 회차별 시청자 추이 — seed 기반 결정적 생성(일시중단 구간은 0)
-function buildSeries(s: Session, intervalMin: number) {
-  const pts: { t: number; v: number | null }[] = [];
-  let r = s.seed * 9301 + 49297;
-  const rand = () => { r = (r * 9301 + 49297) % 233280; return r / 233280; };
-  for (let t = 0; t <= s.durationMin; t += intervalMin) {
-    const p = t / s.durationMin;
-    const shape = Math.sin(Math.PI * Math.min(1, p * 1.15)) ** 0.65;          // 완만한 상승→피크→하강
-    const wobble = 0.9 + rand() * 0.2;
-    const down = s.suspends.some((x) => t >= x.atMin && t < x.atMin + x.durSec / 60 + intervalMin);
-    pts.push({ t, v: down ? null : Math.max(0, Math.round(s.peak * shape * wobble)) });
-  }
-  const live = pts.filter((p) => p.v !== null) as { t: number; v: number }[];
-  if (live.length) { const i = live.reduce((a, b) => (b.v > a.v ? b : a)); i.v = s.peak; }
-  return pts;
-}
-
 export default function BroadcastAnalyticsPage() {
   const [days, setDays] = useState(30);
   const [customOpen, setCustomOpen] = useState(false);
@@ -114,6 +63,7 @@ export default function BroadcastAnalyticsPage() {
   const say = (m: string) => { setToast(m); setTimeout(() => setToast(null), 2000); };
 
   // 기간 필터 (데모: 최근 N일 = 앞에서 N/15 회차 정도)
+  // [서버 연결] 실서버: GET /analytics/sessions?from=&to= — 지금은 목록 앞에서 3/6/전체 회차를 잘라 기간을 흉내 낸다(직접 지정 날짜는 반영 안 됨).
   const inRange = useMemo(() => SESSIONS.slice(0, days === 7 ? 3 : days === 30 ? 6 : SESSIONS.length), [days]);
 
   const rows = useMemo(() => {
@@ -140,6 +90,7 @@ export default function BroadcastAnalyticsPage() {
   const sel = SESSIONS.find((s) => s.id === selectedId) ?? rows[0];
   const toggleSort = (k: typeof sortKey) => { if (sortKey === k) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc')); else { setSortKey(k); setSortDir('desc'); } };
 
+  // [서버 연결] 실서버: GET /analytics/sessions/export.csv?from=&to= — 지금은 화면에 보이는 행으로 브라우저에서 CSV를 만든다.
   const exportCsv = () => {
     const head = ['방송 일시', '제목', '카테고리', '방송 시간', '최고 동시 시청자', '평균 동시 시청자', '누적 시청자', '채팅 수', '후원 합계(원)', '후원 건수', '종료 사유'];
     const body = rows.map((s) => [s.startedAt, `"${s.title.replace(/"/g, '""')}"`, s.category, fmtDur(s.durationMin), s.peak, s.avg, s.unique, s.chats, donoSum(s), s.donations.length, END_META[s.end].label]);
@@ -183,7 +134,7 @@ export default function BroadcastAnalyticsPage() {
           <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-lg px-3 py-1.5 text-sm" />
           <span className="text-slate-400">~</span>
           <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-lg px-3 py-1.5 text-sm" />
-          <button onClick={() => say('조회했습니다')} className="px-4 py-1.5 rounded-lg bg-blue-500 hover:bg-blue-600 text-white text-sm font-bold">조회</button>
+          <button onClick={() => say('조회했습니다') /* [서버 연결] 기간 조회 요청 자리 — 지금은 토스트만 */} className="px-4 py-1.5 rounded-lg bg-blue-500 hover:bg-blue-600 text-white text-sm font-bold">조회</button>
           <span className="text-xs text-slate-400 ml-auto">최대 조회 범위는 정책 확정 후 적용됩니다</span>
         </div>
       )}
@@ -378,7 +329,7 @@ function SessionDetail({ s, interval, setInterval }: { s: Session; interval: num
 
 /* ═══════════ 시청자 추이 차트 (단일 시리즈 · 범례 없음 · 크로스헤어 툴팁) ═══════════ */
 function ViewerChart({ s, interval, showDono }: { s: Session; interval: number; showDono: boolean }) {
-  const pts = useMemo(() => buildSeries(s, interval), [s, interval]);
+  const pts = useMemo(() => broadcastApi.viewerSeries(s, interval), [s, interval]);
   const [hover, setHover] = useState<number | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const W = 560, H = 190, PL = 44, PR = 12, PT = 14, PB = 26;
@@ -500,7 +451,7 @@ function Kpi({ icon: Icon, label, value, unit, hint, accent, small }: { icon: an
    다시보기 딥링크는 1단계 제외라 비활성 — 사유를 라벨에 내장한다(YT 패턴 #4). */
 function DonationTimeline({ s, interval }: { s: Session; interval: number }) {
   const total = donoSum(s);
-  const pts = useMemo(() => buildSeries(s, interval), [s, interval]);
+  const pts = useMemo(() => broadcastApi.viewerSeries(s, interval), [s, interval]);
   const viewersAt = (t: number) => { const near = pts.reduce((a, p) => (Math.abs(p.t - t) < Math.abs(a.t - t) ? p : a), pts[0]); return near.v ?? 0; };
 
   // 10분 슬라이딩 창에서 합계가 가장 큰 구간

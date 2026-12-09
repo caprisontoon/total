@@ -1,7 +1,15 @@
+// 크리에이터 채팅 패널의 작은 조각 — 칩 · 아이콘 버튼 · 시트 틀 · 행 · 토글 · 버튼 · 메시지 한 줄(MsgRow) 등.
+// CreatorChat.tsx 와 sheets.tsx 가 함께 쓰는 표현용 컴포넌트만 모았다(상태는 갖지 않는다).
+
 import React from 'react';
 import { ChevronLeft, ChevronRight, Info, Pin, Trash2, MoreVertical, Coins, EyeOff, ShieldAlert, Sparkles } from 'lucide-react';
 import type { ChatMsg, MyView, Role } from './types';
-import { ROLE_LABEL, ROLE_TONE, userOf, ME } from './data';
+import { ROLE_LABEL, ROLE_TONE } from './data';
+import { creatorChatApi } from '../api/creatorChat';
+
+// 서버 데이터 — 모듈을 불러올 때 한 번만 받아 둔다(원래 data.ts 상수를 import하던 것과 같은 참조).
+const ME = creatorChatApi.me();
+const userOf = creatorChatApi.user;
 
 /* ── 작은 조각 ── */
 export function Chip({ children, tone = 'blue', title }: { children: React.ReactNode; tone?: 'blue' | 'rose' | 'slate' | 'amber' | 'emerald'; title?: string }) {

@@ -1,12 +1,21 @@
-import React, { useMemo, useState } from 'react';
-import { Users, Sparkles, Coins, ShieldAlert, ScrollText, MessagesSquare, Gavel, Megaphone, BookOpen, Settings, Eraser, ExternalLink, Vote, HelpCircle, Pin, Download, Check, X, Info } from 'lucide-react';
+// 크리에이터 채팅 패널의 시트(패널 안에서 밀려 들어오는 하위 화면) 모음 — 메뉴 · 도구 · 정책 · 사용자 카드 · 보류함 · 로그 · 투표 · Q&A 등.
+// 모든 변경은 store.ts 의 동작 함수(chat.setPolicy · chat.sanction …)를 부르므로, 서버 연결 자리도 store.ts 에 표시해 두었다.
+
+import { useMemo, useState } from 'react';
+import { Sparkles, HelpCircle, Download, Check, X, Info } from 'lucide-react';
 import type { CreatorChat } from './store';
 import type { Sheet as SheetKind, SanctionKind, Policy } from './types';
 import { Sheet, Row, ToggleRow, RadioList, Btn, Counter, SectionHead, RoleBadge, Chip } from './parts';
 import {
-  userOf, USERS, ROLE_LABEL, ME, TIMEOUT_OPTIONS, SLOW_OPTIONS, FOLLOWER_MIN_OPTIONS, ACCOUNT_AGE_OPTIONS,
+  ROLE_LABEL, TIMEOUT_OPTIONS, SLOW_OPTIONS, FOLLOWER_MIN_OPTIONS, ACCOUNT_AGE_OPTIONS,
   NOTICE_MAX, RULES_MAX, BANNED_MAX, REPLACEMENT_MAX, REVIEW_CATEGORIES,
 } from './data';
+import { creatorChatApi } from '../api/creatorChat';
+
+// 서버 데이터 — 모듈을 불러올 때 한 번만 받아 둔다(원래 data.ts 상수를 import하던 것과 같은 참조).
+const ME = creatorChatApi.me();
+const USERS = creatorChatApi.users();
+const userOf = creatorChatApi.user;
 
 export type SheetProps = { chat: CreatorChat; go: (s: SheetKind) => void; back: () => void; /** 행동이 끝났으면 시트를 전부 닫는다 */ close: () => void; toast: (m: string) => void; inline: boolean; onPopout?: () => void };
 
@@ -366,6 +375,7 @@ export function TopFansSheet({ chat, go, back }: SheetProps) {
 /* ── 매니저 채팅 — 백채널 + 저장 (SOOP §2.2③) ── */
 export function StaffSheet({ chat, back, toast }: SheetProps) {
   const [t, setT] = useState('');
+  // [서버 연결] 실서버: GET /chat/staff/export(서버 보관본) — 지금은 이 창의 매니저 채팅으로 브라우저에서 txt를 만든다.
   const save = () => {
     const body = chat.staff.map((s) => `[${fmtDT(s.ts)}] ${s.by}: ${s.text}`).join('\n');
     const url = URL.createObjectURL(new Blob(['﻿' + body], { type: 'text/plain;charset=utf-8' }));
@@ -406,6 +416,7 @@ export function ManageSheet({ chat, back, toast }: SheetProps) {
     else { chat.sanction(match.uid, tab); toast(`${match.nick} ${label}`); }
     setQ('');
   };
+  // [서버 연결] 실서버: GET /chat/sanctions/export.csv — 지금은 이 창의 제재 목록으로 브라우저에서 CSV를 만든다.
   const download = () => {
     const rows = [['종류', '대상', '적용 시각', '적용자', '사유'], ...chat.allSanctions.map((s) => [s.kind, userOf(s.uid).nick, fmtDT(s.at), s.by, s.reason ?? ''])];
     const url = URL.createObjectURL(new Blob(['﻿' + rows.map((r) => r.join(',')).join('\n')], { type: 'text/csv;charset=utf-8' }));
@@ -472,6 +483,3 @@ export function QnASheet({ chat, back, toast }: SheetProps) {
     </Sheet>
   );
 }
-
-// 시트 아이콘(메뉴용) — 미사용 import 방지 겸 목록
-export const SHEET_ICONS = { Users, Sparkles, Coins, ShieldAlert, ScrollText, MessagesSquare, Gavel, Megaphone, BookOpen, Settings, Eraser, ExternalLink, Vote, Pin };

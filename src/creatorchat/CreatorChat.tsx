@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, Users, MoreVertical, ExternalLink, Pin, X, Megaphone, ShieldAlert, Smile, Plus, Heart, Send, WifiOff, ShieldOff, Vote, HelpCircle, Sparkles, ChevronUp, Info } from 'lucide-react';
+import { ChevronDown, Users, MoreVertical, ExternalLink, Pin, X, Megaphone, ShieldAlert, Smile, Plus, Heart, Send, WifiOff, Vote, HelpCircle, Sparkles, ChevronUp, Info } from 'lucide-react';
 import type { CreatorChat as Chat } from './store';
 import type { ChatMsg, Sheet as SheetKind } from './types';
-import { Chip, IconBtn, MsgRow, UnreadDivider } from './parts';
-import { ME, USERS, QUICK_EMOTES, REACTIONS, COMMANDS, GUIDE_TEXT, userOf, FOLLOWER_MIN_OPTIONS } from './data';
+import { IconBtn, MsgRow, UnreadDivider } from './parts';
+import { QUICK_EMOTES, REACTIONS, COMMANDS, GUIDE_TEXT, FOLLOWER_MIN_OPTIONS } from './data';
+import { creatorChatApi } from '../api/creatorChat';
 import {
   MenuSheet, ToolsSheet, SettingsSheet, ActionsSheet, ParticipationSheet, AccountAgeSheet, SlowSheet, BannedSheet, AutoReviewSheet,
   NoticeSheet, RulesSheet, UserSheet, ParticipantsSheet, HeldSheet, LogSheet, TopFansSheet, StaffSheet, GiftsSheet, ManageSheet, PollEditorSheet, QnASheet,
@@ -11,8 +12,14 @@ import {
 
 // 크리에이터 채팅 패널 — 방송 관리 우측 컬럼과 분리 팝업이 같은 컴포넌트를 쓴다.
 // 상시 노출은 헤더 4개 · 입력줄 4개로 억제하고 나머지는 시트(인패널 드릴인) 뒤에 둔다 (YT §10-1).
+// 채팅 상태와 동작은 store.ts(useCreatorChat)가 갖고, 이 파일은 그리기 · 입력 · 슬래시 명령 해석만 한다.
+
+// 서버 데이터 — 모듈을 불러올 때 한 번만 받아 둔다(원래 data.ts 상수를 import하던 것과 같은 참조).
+const USERS = creatorChatApi.users();
+const userOf = creatorChatApi.user;
 
 export type ChatStatus = 'offline' | 'preparing' | 'live' | 'suspended';
+// 이모티콘 패널 목록. [서버 연결] 채널 이모트까지 쓰려면 이모티콘 API(GET /emotes)
 const EMOJIS = ['😀', '😂', '🤣', '😍', '🥹', '😎', '🤔', '😮', '😭', '🥳', '😴', '🙏', '👍', '👏', '🔥', '❤️', '💜', '💙', '✨', '🎉', '🎵', '🍜', '☕', '💰', '🎮', '📌', '⚡', '🌙', '☀️', '🍀'];
 
 export default function CreatorChat({ chat, status, viewers, variant = 'inline', onPopout, onOpenBroadcastSettings }: {
@@ -48,7 +55,6 @@ export default function CreatorChat({ chat, status, viewers, variant = 'inline',
   const [dividerId, setDividerId] = useState<string | null>(null);
   const lastLenRef = useRef(0);
   const paused = !atBottom || (chat.view.hoverPause && hoverPaused);
-  const pausedRef = useRef(paused); pausedRef.current = paused;
   useEffect(() => {
     const el = listRef.current; if (!el) return;
     // 스크롤 위치를 DOM에서 직접 다시 읽는다 — 상태가 한 렌더 늦을 수 있어서
@@ -99,6 +105,7 @@ export default function CreatorChat({ chat, status, viewers, variant = 'inline',
       case 'poll': { const [q, ...o] = arg.split('|').map((s) => s.trim()).filter(Boolean); if (q && o.length >= 2) { chat.startPoll(q, o); toast('투표를 시작했습니다'); } else toast('형식: /poll 질문 | 항목1 | 항목2'); return true; }
       case 'polldelete': chat.endPoll(); toast('투표를 종료했습니다'); return true;
       case 'qna': chat.toggleQna(onoff(rest[0])); toast(`Q&A ${onoff(rest[0]) ? '시작' : '종료'}`); return true;
+      // [서버 연결] 실서버: PATCH /broadcast/info — 지금은 제목을 바꾸지 않고 토스트 후 방송 정보 카드로 이동만 한다.
       case 'title': toast(`방송 제목을 "${arg}"로 바꿉니다 (방송 정보에 반영)`); onOpenBroadcastSettings?.(); return true;
       case 'user': { const u = findUser(rest[0] ?? ''); if (u) go({ kind: 'user', uid: u.uid }); else toast('사용자를 찾을 수 없습니다'); return true; }
       case 'ban': case 'unban': case 'timeout': case 'hide': case 'kick': case 'mod': case 'unmod': {
@@ -346,4 +353,3 @@ function StripChip({ label, value, onClick, on, toggle }: { label: string; value
   );
 }
 
-export { Chip };

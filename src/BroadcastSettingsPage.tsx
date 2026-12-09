@@ -2,8 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import CreatorChat from './creatorchat/CreatorChat';
 import { useCreatorChat } from './creatorchat/store';
+import { broadcastApi, type BroadcastForm as Form } from './api/broadcast';
 import {
-  Copy, Check, Eye, EyeOff, RefreshCw, Info, ExternalLink, Upload, Plus, X, Radio, Activity,
+  Copy, Check, Eye, EyeOff, RefreshCw, Info, ExternalLink, Upload, X, Radio, Activity,
   Wifi, Monitor, Clock, Users, AlertTriangle, ShieldAlert, Link2, MessageSquare, Gauge,
   ChevronDown, ChevronUp, Image as ImageIcon, RotateCcw, Save, CircleDot, Tv,
 } from 'lucide-react';
@@ -11,37 +12,34 @@ import {
 // 방송 설정 — 1단계 웹 스트리밍 "⑥ 방송 설정 화면 기획서"의 필수 기능(6-5 매트릭스 O 항목)만으로 재설계.
 // 핵심 전제: 1단계는 별도 '방송 시작' 버튼이 없고 송출 프로그램의 스트림 수신 시점에 자동 시작된다(④-4-2).
 // 따라서 이 화면은 ① 송출 프로그램 연결(진입 장벽) ② 시청자에게 보일 정보 ③ 채팅·옵션 ④ "잘 되고 있나" 확인 에 집중한다.
+// 서버가 내려줄 값(서버 주소 · 채널명 · 카테고리 · 권장 인코딩 · 저장된 방송 정보)은 src/api/broadcast.ts 로 받아 온다.
+// 송출 상태 · 시청자 수 · 스트림키는 아직 이 화면 안에서 흉내 낸다(`[서버 연결]` 주석 자리).
 
 type StreamState = 'offline' | 'preparing' | 'live' | 'suspended';
 type Program = 'obs' | 'streamlabs' | 'other';
 
-const SERVER_URL = 'rtmp://live.toonation.com/app';
-const CHANNEL_NAME = 'YM상사';
-const CATEGORIES = ['게임', '토크', '음악', '먹방', '아트', '금융', '스포츠', '교육', '기타'];
+// 서버 데이터 — 모듈을 불러올 때 한 번만 받아 둔다(원래 모듈 최상위 상수였던 것과 같은 시점 · 같은 참조).
+const SERVER_URL = broadcastApi.ingestServer();
+const CHANNEL_NAME = broadcastApi.channelName();
+const CATEGORIES = broadcastApi.categories();
+const ENCODING = broadcastApi.encoding();
+const INITIAL_FORM = broadcastApi.info();
+
+// 화면 설정값(정책 확정 전 상수) — 서버 정책 API가 생기면 GET /broadcast/policy 로 옮길 후보
 const SLOW_MODES = [0, 3, 5, 10, 30, 60]; // 치지직 허용값 참조 (F-024) — 정책 확정 전
 const MAX_TAGS = 5;      // [조사] — 트위치 5개 참조 (F-037)
 const MAX_TITLE = 100;   // [조사]
 const KEY_REVEAL_SEC = 10;
 
+// 송출 프로그램별 설정 가이드 — 정적 안내 문구라 서버 데이터로 빼지 않았다.
 const PROGRAMS: { id: Program; name: string; steps: string[] }[] = [
   { id: 'obs', name: 'OBS Studio', steps: ['OBS 실행 → 우측 하단 설정(⚙) → 방송', "서비스에서 '사용자 지정...' 선택", '서버 칸에 아래 서버 주소를 붙여넣기', '스트림 키 칸에 아래 스트림키를 붙여넣기 → 확인', "'방송 시작' 클릭 — 투네이션이 신호를 받으면 자동으로 라이브가 시작됩니다"] },
   { id: 'streamlabs', name: '스트림랩스', steps: ['스트림랩스 실행 → 설정 → Stream', "Stream Type을 'Custom Ingest'로 선택", 'URL 칸에 서버 주소, Stream Key 칸에 스트림키 입력 → Done', "'Go Live' 클릭 — 신호 수신 시 자동으로 라이브 시작"] },
   { id: 'other', name: '기타 (RTMP)', steps: ['프로그램의 송출(RTMP) 설정을 엽니다', '서버 URL에 서버 주소, 스트림키에 스트림키를 입력합니다', '권장: 1920×1080 · 60fps · 6,000 kbps (원본 상한은 정책 확정 후 안내)', '송출을 시작하면 자동으로 라이브가 시작됩니다'] },
 ];
 
+// [서버 연결] 실서버: GET /broadcast/stream-key(조회) · POST /broadcast/stream-key/reissue(재발급) — 지금은 화면이 마운트될 때마다 브라우저에서 무작위 키를 만든다.
 const genKey = () => 'live_' + Array.from({ length: 24 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]).join('');
-
-// 권장 인코딩 설정 (벤치마킹 #19 · KICK 유일 패턴) — 읽기 전용 2열 표 + 필드별 복사.
-// 값은 ②번 개발자 회신(화질 단계 · 비트레이트 상한) 전 잠정값이다.
-const ENCODING: { k: string; v: string; note?: string }[] = [
-  { k: '해상도', v: '1920x1080' },
-  { k: '프레임레이트', v: '60fps', note: '30fps도 지원' },
-  { k: '레이트 제어', v: 'CBR', note: '고정 비트레이트' },
-  { k: '비트레이트', v: '6000 kbps', note: '상한은 정책 확정 후 안내' },
-  { k: '키프레임 간격', v: '2초', note: '0(자동)은 권장하지 않음' },
-  { k: '인코더', v: 'x264 / NVENC (H.264)' },
-  { k: '오디오', v: '160 kbps · 48 kHz · 스테레오' },
-];
 
 // 기술 수치의 자연어 번역 (#13) — 비개발 크리에이터가 대다수라 수치와 판정을 함께 준다.
 type Quality = 'good' | 'fair' | 'bad' | 'none';
@@ -70,9 +68,6 @@ const STATUS_DEFS: Record<string, string> = {
   '방송 시간': '이번 회차가 시작된 뒤 지난 시간입니다. 일시중단 구간도 포함합니다.',
 };
 
-type Form = { title: string; category: string; tags: string[]; thumb: string | null; chat: 'all' | 'follower' | 'off'; slow: number; age: 'all' | 'restricted'; hidden: boolean };
-const INITIAL_FORM: Form = { title: '', category: '토크', tags: ['엑셀방송'], thumb: null, chat: 'all', slow: 0, age: 'all', hidden: false };
-
 // mode — 'manage'(방송 관리: 방송 중 관제 · 방송 정보 · 채팅 · 시청 옵션 · 송출 상태 · 채팅 패널) / 'settings'(방송 설정: 송출 프로그램 연결)
 // 두 메뉴가 같은 상태 모델을 쓰므로 한 컴포넌트가 섹션만 골라 보여준다.
 type PageMode = 'manage' | 'settings';
@@ -85,6 +80,7 @@ export default function BroadcastSettingsPage({ mode = 'manage' }: { mode?: Page
   const navigate = useNavigate();
 
   // ── 송출 상태 (데모 전환 포함) ──
+  // [서버 연결] 실서버: GET /broadcast/status 폴링 또는 WebSocket(상태 · 수신 비트레이트 · 지연 · 시청자 · 시작 시각) — 지금은 아래 초기값과 1초 타이머로 흉내 낸다.
   const [state, setState] = useState<StreamState>('live');
   const [elapsed, setElapsed] = useState(84 * 60 + 7);
   const [reconnectLeft, setReconnectLeft] = useState(90);
@@ -92,9 +88,11 @@ export default function BroadcastSettingsPage({ mode = 'manage' }: { mode?: Page
   // 데모: 회선 상태 시나리오 — 자연어 판정 칩(#13)이 3단계 모두 보이도록 비트레이트 · 지연을 흔든다
   const [netDemo, setNetDemo] = useState<'good' | 'fair' | 'bad'>('good');
   const NET = { good: { base: 5600, jitter: 600, delay: 2.1 }, fair: { base: 2900, jitter: 900, delay: 3.4 }, bad: { base: 1200, jitter: 1400, delay: 5.8 } }[netDemo];
-  const viewers = state === 'live' ? 1204 : state === 'suspended' ? 1180 : 0;
+  const viewers = state === 'live' ? 1204 : state === 'suspended' ? 1180 : 0; // [서버 연결] 실시간 시청자 수 구독 — 지금은 상태별 고정값
   const isOnAir = state !== 'offline';
 
+  // [서버 연결] 실서버: 인제스트 통계 스트림(WebSocket) — 지금은 1초마다 비트레이트를 무작위로 만들고 경과 시간을 올린다.
+  // 일시중단이면 재접속 유예(90초)를 1초씩 깎고, 0이 되면 아래 effect가 '종료'로 넘긴다.
   useEffect(() => {
     const t = setInterval(() => {
       if (state === 'live') { setElapsed((s) => s + 1); setHist((h) => [...h.slice(1), Math.max(300, NET.base + Math.round((Math.random() - 0.3) * NET.jitter))]); }
@@ -115,6 +113,7 @@ export default function BroadcastSettingsPage({ mode = 'manage' }: { mode?: Page
   const [reissueOpen, setReissueOpen] = useState(false);
   const [program, setProgram] = useState<Program>('obs');
   const [guideOpen, setGuideOpen] = useState(false);
+  // 키 표시는 KEY_REVEAL_SEC초 뒤 자동으로 다시 가린다(어깨 너머 노출 · 방송 화면 유출 방지).
   useEffect(() => {
     if (!revealed) return;
     setRevealLeft(KEY_REVEAL_SEC);
@@ -122,10 +121,12 @@ export default function BroadcastSettingsPage({ mode = 'manage' }: { mode?: Page
     return () => clearInterval(t);
   }, [revealed]);
   const copy = (what: string, text: string) => { navigator.clipboard?.writeText(text).catch(() => {}); setCopied(what); setTimeout(() => setCopied(null), 1500); };
+  // [서버 연결] 실서버: POST /broadcast/stream-key/reissue — 지금은 브라우저에서 새 키를 만들고 토스트만 띄운다.
   const reissue = () => { setStreamKey(genKey()); setReissueOpen(false); setRevealed(true); toast('새 스트림키가 발급되었습니다. 기존 키는 즉시 무효화됐어요.'); };
 
   // OBS 프로필 다운로드 (#12 · KICK 유일 패턴) — 서버 · 키 · 권장 인코딩을 한 파일로.
   // 값을 읽고 옮겨 적게 하는 대신 파일 하나로 자동 적용시켜 진입 장벽을 낮춘다.
+  // [서버 연결] 실서버: GET /broadcast/obs-profile(서버가 키를 넣은 파일 발급) — 지금은 브라우저에서 JSON을 만들어 내려받게 한다.
   const downloadObsProfile = () => {
     const profile = {
       name: `Toonation - ${CHANNEL_NAME}`,
@@ -153,9 +154,11 @@ export default function BroadcastSettingsPage({ mode = 'manage' }: { mode?: Page
   const fileRef = useRef<HTMLInputElement>(null);
   const dirtyCount = useMemo(() => MODE_FIELDS[mode].filter((k) => JSON.stringify(form[k]) !== JSON.stringify(saved[k])).length, [form, saved, mode]);
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }));
+  // [서버 연결] 실서버: PATCH /broadcast/info — 지금은 로컬 상태(saved)에 넣고 토스트만 띄운다.
   const save = () => { setSaved(form); setLastSavedAt(new Date()); toast(isOnAir ? '저장됨 · 방송 중이라 즉시 반영됩니다' : '저장됨 · 다음 방송에도 유지됩니다'); };
   const revert = () => setForm(saved);
   const addTag = () => { const t = tagInput.trim().replace(/^#/, ''); if (t && !form.tags.includes(t) && form.tags.length < MAX_TAGS) set('tags', [...form.tags, t]); setTagInput(''); };
+  // [서버 연결] 실서버: POST /broadcast/thumbnail(이미지 업로드) — 지금은 브라우저 안 임시 URL로 미리보기만 한다.
   const onThumb = (f?: File) => { if (!f) return; const url = URL.createObjectURL(f); set('thumb', url); };
 
   // ── 토스트 · 섹션 이동 ──
@@ -186,6 +189,9 @@ export default function BroadcastSettingsPage({ mode = 'manage' }: { mode?: Page
   useEffect(() => { setPreviewOpen(state === 'offline'); }, [state]);
   const popupRef = useRef<Window | null>(null);
   const [poppedOut, setPoppedOut] = useState(false);
+  // 채팅을 새 창(/broadcast-manage/chat)으로 분리한다. 같은 이름('toonCreatorChat')으로 열어 다시 누르면 기존 창을 재사용한다.
+  // 두 창의 채팅 상태는 useCreatorChat이 BroadcastChannel로 동기화한다(같은 브라우저 · 같은 출처의 창끼리 서버 없이 주고받는 통로).
+  // [서버 연결] channel=ym 은 고정값 — 실서버에서는 로그인한 채널 ID
   const popoutChat = () => {
     const url = `/broadcast-manage/chat?channel=ym&status=${state}`;
     const w = window.open(url, 'toonCreatorChat', 'width=440,height=820,resizable=yes');
@@ -193,6 +199,7 @@ export default function BroadcastSettingsPage({ mode = 'manage' }: { mode?: Page
     popupRef.current = w; setPoppedOut(true);
   };
   const restoreChat = () => { popupRef.current?.close(); popupRef.current = null; setPoppedOut(false); };
+  // 팝업이 닫혔는지는 이벤트로 알 수 없어(다른 창의 unload를 믿기 어려움) 800ms마다 closed를 확인해 인라인 채팅으로 돌아온다.
   useEffect(() => {
     if (!poppedOut) return;
     const t = setInterval(() => { if (popupRef.current?.closed) { popupRef.current = null; setPoppedOut(false); } }, 800);

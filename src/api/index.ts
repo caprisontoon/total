@@ -12,3 +12,5 @@
 
 export { adminApi } from './admin'; // 관리자 페이지 (/admin)
 export { liveApi } from './live'; // 시청 · 채널 화면과 시청자 채팅 (/live, /live/:channelId)
+export { broadcastApi } from './broadcast'; // 라이브 방송 > 방송 관리 · 방송 설정 · 방송 분석
+export { creatorChatApi } from './creatorChat'; // 크리에이터 채팅 패널 · 채팅 팝업

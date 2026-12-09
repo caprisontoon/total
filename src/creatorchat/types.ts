@@ -1,5 +1,6 @@
 // 크리에이터 채팅 패널 — 공용 타입.
 // 기준: Kick 스트리밍 대시보드 · YouTube 라이브 관제실 · SOOP 방송관리 채팅 분석(2026-09-22).
+// 서버 데이터 모양인 ChatUser · Policy · MyView · LogEntry 는 src/api/creatorChat.ts 에서도 다시 내보낸다(목업 · api가 이 타입을 쓴다).
 
 export type Role = 'viewer' | 'follower' | 'sub' | 'fan' | 'mod' | 'creator';
 

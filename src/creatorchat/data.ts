@@ -1,7 +1,9 @@
-import type { ChatUser, Policy, MyView, Role } from './types';
+// 크리에이터 채팅의 화면 설정값 — 역할 라벨 · 색, 선택지, 길이 제한, 슬래시 명령어, 자동 검토 카테고리, 안내 문구.
+// 서버에서 받아 올 데이터(내 계정 · 시청자 · 가짜 채팅 풀 · 정책 기본값 · 내 화면 기본값)는 src/mock/creatorChat.ts 로 옮겼고
+// 화면은 src/api/creatorChat.ts(`creatorChatApi`)로 받아 온다. 여기 남은 값은 서버가 생겨도 화면에 두는 것들이다
+// (단, 선택지 · 길이 제한은 정책이 확정되면 서버 정책 API의 허용값으로 바뀔 수 있다).
 
-export const ME = { uid: 'creator', nick: 'YM상사', color: '#ef4444' } as const;
-export const MOD_NICK = '매니저·지수';
+import type { Role } from './types';
 
 export const ROLE_LABEL: Record<Role, string> = { viewer: '일반', follower: '팔로워', sub: '구독', fan: '팬클럽', mod: '매니저', creator: '크리에이터' };
 export const ROLE_TONE: Record<Role, string> = {
@@ -11,75 +13,6 @@ export const ROLE_TONE: Record<Role, string> = {
   fan: 'bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300',
   mod: 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300',
   creator: 'bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-300',
-};
-
-// 시청자 풀 — 가입일 · 팔로우 경과 · 구독 개월을 들고 있어 사용자 카드와 참여 자격 게이트에 쓰인다
-export const USERS: ChatUser[] = [
-  { uid: 'u1', nick: '방울토마토', color: '#e2569b', role: 'sub', joinedAt: '2024-03-12', followedDays: 410, subMonths: 7 },
-  { uid: 'u2', nick: '가을하늘', color: '#0bab8a', role: 'fan', joinedAt: '2023-11-02', followedDays: 690 },
-  { uid: 'u3', nick: '밤샘러', color: '#7b4dff', role: 'follower', joinedAt: '2025-06-20', followedDays: 88 },
-  { uid: 'u4', nick: '지나가던1인', color: '#5a6472', role: 'viewer', joinedAt: '2026-09-16' },
-  { uid: 'u5', nick: '열혈나나팬', color: '#e23b52', role: 'sub', joinedAt: '2022-08-01', followedDays: 1500, subMonths: 24 },
-  { uid: 'u6', nick: '민트초코', color: '#d98a00', role: 'follower', joinedAt: '2025-12-30', followedDays: 12 },
-  { uid: 'u7', nick: '출근중', color: '#4655e6', role: 'viewer', joinedAt: '2025-02-14' },
-  { uid: 'u8', nick: '코딩하는곰', color: '#0e9f6e', role: 'follower', joinedAt: '2024-09-09', followedDays: 200 },
-  { uid: 'u9', nick: '새벽감성', color: '#c026d3', role: 'sub', joinedAt: '2024-01-05', followedDays: 600, subMonths: 3 },
-  { uid: 'u10', nick: 'newbie_9921', color: '#94a3b8', role: 'viewer', joinedAt: '2026-09-22' },
-  { uid: 'mod1', nick: MOD_NICK, color: '#059669', role: 'mod', joinedAt: '2023-01-10', followedDays: 900, subMonths: 20 },
-];
-export const userOf = (uid: string): ChatUser => USERS.find((u) => u.uid === uid) ?? { uid, nick: uid, color: '#64748b', role: 'viewer', joinedAt: '—' };
-
-// 결정적 피드 풀 — (uid, 텍스트, 종류). 슬롯 번호로 고르므로 창이 여럿이어도 같은 내용을 본다.
-export type PoolItem = { uid: string; text: string; kind?: 'dono' | 'join' | 'sub' | 'spam' | 'toxic'; amount?: number };
-export const POOL: PoolItem[] = [
-  { uid: 'u1', text: 'ㅋㅋㅋㅋ 오늘 텐션 미쳤다' },
-  { uid: 'u2', text: '오늘도 화이팅!! 🔥' },
-  { uid: 'u3', text: '목표까지 얼마 남았어요?' },
-  { uid: 'u4', text: '방금 들어왔는데 뭐하는 중이에요?' },
-  { uid: 'u5', text: '대박 ㄷㄷ 👏👏' },
-  { uid: 'u6', text: 'ㅇㅈㅇㅈ' },
-  { uid: 'u7', text: '소리 살짝 작은 것 같아요' },
-  { uid: 'u8', text: '노래 신청 가능한가요 🎵' },
-  { uid: 'u1', text: '엑셀 판 열어주세요!!' },
-  { uid: 'u9', text: '처음 왔는데 재밌네요' },
-  { uid: 'u10', text: '★무료★ 카톡 오픈채팅 들어오면 선물 드려요 open.kakao.com/xxx', kind: 'spam' },
-  { uid: 'u5', text: '후원 도착!', kind: 'dono', amount: 10000 },
-  { uid: 'u2', text: '화질 좋다 ㄷㄷ 1080p 미쳤네' },
-  { uid: 'u3', text: '오늘 몇 시까지 하세요?' },
-  { uid: 'u4', text: '아 진짜 시발 왜 안 되냐', kind: 'toxic' },
-  { uid: 'u6', text: '1등 누구야 지금' },
-  { uid: 'u8', text: '👏👏👏' },
-  { uid: 'u7', text: '님 방송 처음 보는데 목소리 좋으시네요' },
-  { uid: 'u10', text: 'ㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋ' },
-  { uid: 'u9', text: '구독 3개월 됐어요 축하해주세요', kind: 'sub' },
-  { uid: 'u1', text: '이번 주 일정 어떻게 되나요' },
-  { uid: 'u2', text: '엑셀방송 오늘 판 몇 개 도는지 궁금', kind: 'dono', amount: 50000 },
-  { uid: 'u3', text: '@YM상사 아까 말한 곡 제목이 뭐였죠' },
-  { uid: 'u10', text: '입장', kind: 'join' },
-  { uid: 'u6', text: '오늘 컨디션 좋아보여요' },
-  { uid: 'u5', text: '역시 갓상사' },
-  { uid: 'u4', text: '광고 좀 그만 나오게 해주세요' },
-  { uid: 'u8', text: '방금 그거 클립 따주세요' },
-];
-
-export const DEFAULT_POLICY: Policy = {
-  view: 'filtered',
-  participation: 'all',
-  followerMinMin: 0,
-  accountAgeHours: 0,
-  slowSec: 0,
-  emoteOnly: false,
-  bannedWords: ['시발', '광고', '먹튀'],
-  replacement: '사랑해요♡',
-  autoReview: 'basic',
-  notice: { on: true, text: '오늘 방송은 11시까지! 신청곡은 채팅으로 남겨주세요. 도배 · 광고는 바로 정리합니다.' },
-  rules: { on: false, text: '1. 서로 존중하기\n2. 광고 · 링크 금지\n3. 스포일러는 미리 말하고' },
-  showKickMsg: true,
-  leaderboard: true,
-};
-
-export const DEFAULT_VIEW: MyView = {
-  fontPct: 100, spacing: 'normal', timestamps: false, hoverPause: true, showJoins: false, showModActivity: false, quickEmotes: true,
 };
 
 export const QUICK_EMOTES = ['😀', '😂', '🔥', '👏', '❤️', '😮', '🎉', '👍', '😭', '🙏'];
@@ -102,7 +35,7 @@ export const BANNED_MAX = 200;
 export const REPLACEMENT_MAX = 5;
 
 // 슬래시 명령어 — GUI와 완전 이중 경로 (Kick §4). 플랫폼 고유(kpp · og · raid · clip)는 뺐다.
-export type Command = { name: string; args: string; desc: string };
+type Command = { name: string; args: string; desc: string };
 export const COMMANDS: Command[] = [
   { name: 'ban', args: '<닉네임> [사유]', desc: '채팅에서 사용자 차단(블랙리스트)' },
   { name: 'unban', args: '<닉네임>', desc: '차단 해제' },
