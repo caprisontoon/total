@@ -2,7 +2,7 @@
 // 어떤 화면을 보여줄지는 state가 아니라 URL 경로로 정한다(activePage) → 새로고침해도 유지된다.
 // 통합 알림창(/dashboard) 화면은 이 파일 안에 있고, 방송 관리·설정·분석은 별도 컴포넌트, 채팅 위젯은 iframe이다.
 // 프리셋 그룹·위젯 주소 같은 서버 데이터는 studioApi(src/api/studio.ts)에서 받는다.
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { 
   LayoutDashboard, Settings, Monitor, Mic,
@@ -52,7 +52,7 @@ const Section = ({ title, subtitle, children }: any) => (
   </div>
 );
 
-const PresetItem = ({ label, desc, isChecked = true, onDelete, onChangeDesc }: any) => (
+const PresetItem = ({ label, desc, isChecked = true, onDelete, onChangeDesc, onToggle }: any) => (
   <div className="group flex flex-col sm:flex-row sm:items-center justify-between p-4 bg-white dark:bg-slate-800/50 border border-slate-100 dark:border-slate-700 rounded-lg mb-2 gap-3 sm:gap-0 relative pr-12">
     <div className="flex items-center gap-4 w-full sm:w-24 shrink-0">
       <span className="text-sm font-bold text-slate-700 dark:text-slate-300 truncate">{label}</span>
@@ -67,17 +67,20 @@ const PresetItem = ({ label, desc, isChecked = true, onDelete, onChangeDesc }: a
       />
     </div>
     <div className="flex items-center gap-4 justify-between sm:justify-end shrink-0">
-      <div className="relative inline-flex items-center cursor-pointer">
-        <input type="checkbox" className="sr-only peer" defaultChecked={isChecked} />
-        <div className="w-11 h-6 bg-slate-200 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-500"></div>
-      </div>
+      {/* 사용 스위치: defaultChecked(비제어)라 껐다 켠 값이 state에 남지 않던 것을 isChecked와 연결한다.
+          label로 감싸 스위치를 눌러도 체크박스가 바뀌게 하고(예전엔 div라 눌러도 반응 없음), 화면 낭독용 이름·키보드 포커스 표시를 붙인다. */}
+      <label className="relative inline-flex items-center cursor-pointer">
+        <input type="checkbox" role="switch" aria-label={`${label} 사용`} className="sr-only peer" checked={isChecked} onChange={(e) => onToggle?.(e.target.checked)} />
+        <div className="w-11 h-6 bg-slate-200 dark:bg-slate-700 peer-focus:outline-none peer-focus-visible:ring-2 peer-focus-visible:ring-blue-500 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-500"></div>
+      </label>
       <button className="px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-lg text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-1">
         설정 <ChevronDown size={14} className="text-slate-400" />
       </button>
     </div>
     <button 
       onClick={onDelete}
-      className="absolute right-3 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-md transition-all"
+      // 키보드로 포커스하면 보이도록 focus-visible:opacity-100 (마우스로는 예전처럼 올렸을 때만 보임)
+      className="absolute right-3 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-md transition-all"
       title="프리셋 삭제"
     >
       <X size={16} />
@@ -125,6 +128,8 @@ export default function DashboardPage() {
     '계정 설정': true,
   });
   const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const groupDropdownRef = useRef<HTMLDivElement>(null);
   // 메인 콘텐츠 페이지는 URL에서 결정 (state가 아니므로 새로고침해도 유지됨)
   //  - /dashboard             → 통합 알림창
   //  - /broadcast-manage      → 라이브 방송 > 방송 관리 (방송 정보 · 채팅 · 시청 옵션 · 송출 상태 · 채팅 패널)
@@ -137,6 +142,42 @@ export default function DashboardPage() {
     : location.pathname.startsWith('/broadcast-analytics') ? 'analytics'
     : location.pathname.startsWith('/broadcast-manage') ? 'manage'
     : location.pathname.startsWith('/broadcast-settings') ? 'broadcast' : 'alerts';
+
+  // 메뉴 경로가 모두 같은 <DashboardPage>라 화면을 바꿔도 state가 그대로 남는다.
+  // 경로가 바뀌면 모바일 사이드바·그룹 드롭다운·그룹 관리 창을 닫아, 열린 채로 다른 화면에 남지 않게 한다.
+  useEffect(() => {
+    setIsMobileMenuOpen(false);
+    setIsGroupDropdownOpen(false);
+    setIsGroupModalOpen(false);
+  }, [location.pathname]);
+
+  // 그룹 드롭다운: 바깥을 누르거나 Esc를 누르면 닫는다.
+  useEffect(() => {
+    if (!isGroupDropdownOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (groupDropdownRef.current && !groupDropdownRef.current.contains(e.target as Node)) setIsGroupDropdownOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => { if (e.key === 'Escape') setIsGroupDropdownOpen(false); };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isGroupDropdownOpen]);
+
+  // 그룹 관리 창: Esc로 닫는다. 이름을 고치는 중이면 Esc는 창을 닫지 않는다(입력 중 실수로 창이 닫히지 않게).
+  useEffect(() => {
+    if (!isGroupModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => { if (e.key === 'Escape' && !isEditingGroupName) setIsGroupModalOpen(false); };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [isGroupModalOpen, isEditingGroupName]);
+
+  // 화면을 떠날 때 남은 '복사됨' 타이머를 지운다 (언마운트 뒤 setState 방지).
+  useEffect(() => () => {
+    if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+  }, []);
 
   const toggleMenu = (menu: string) => {
     setExpandedMenus(prev => ({ ...prev, [menu]: !prev[menu] }));
@@ -151,16 +192,22 @@ export default function DashboardPage() {
   const activeGroup = groups.find(g => g.id === selectedGroupId) || groups[0];
 
   // [서버 연결] 프리셋 추가·삭제·조건 수정 — 실서버: POST·DELETE·PATCH /widgets/alertbox/preset-groups/{그룹}/presets
-  // — 지금은 화면 state만 바꾼다. 새 프리셋 이름은 'N번 프리셋'(N = 지금 개수 + 1)이라 삭제 후 추가하면 이름이 겹칠 수 있다.
+  // — 지금은 화면 state만 바꾼다. 새 프리셋 이름은 'N번 프리셋'이다.
   const handleAddPreset = () => {
     setGroups(prev => prev.map(g => {
       if (g.id === selectedGroupId) {
         const newPresetId = `p${Date.now()}`;
+        // N = (지금 있는 'N번 프리셋' 중 가장 큰 번호, 개수 중 큰 쪽) + 1.
+        // 예전엔 '개수 + 1'이라 중간 것을 지우고 추가하면 같은 이름이 둘 생겼다. 지운 적이 없으면 결과는 예전과 같다.
+        const maxNo = g.presets.reduce((m, p) => {
+          const no = /^(\d+)번 프리셋$/.exec(p.label);
+          return no ? Math.max(m, Number(no[1])) : m;
+        }, g.presets.length);
         return {
           ...g,
           presets: [
             ...g.presets,
-            { id: newPresetId, label: `${g.presets.length + 1}번 프리셋`, desc: '', isChecked: true }
+            { id: newPresetId, label: `${maxNo + 1}번 프리셋`, desc: '', isChecked: true }
           ]
         };
       }
@@ -178,6 +225,13 @@ export default function DashboardPage() {
       }
       return g;
     }));
+  };
+
+  // 프리셋 사용 스위치 — 켜고 끈 값을 state에 남긴다 (그룹을 바꿨다 돌아와도 유지).
+  const handleTogglePreset = (presetId: string, checked: boolean) => {
+    setGroups(prev => prev.map(g => g.id === selectedGroupId
+      ? { ...g, presets: g.presets.map(p => p.id === presetId ? { ...p, isChecked: checked } : p) }
+      : g));
   };
 
   const handleChangePresetDesc = (presetId: string, newDesc: string) => {
@@ -230,9 +284,12 @@ export default function DashboardPage() {
   // [서버 연결] 실서버: 복사할 주소는 GET /widgets/alertbox/url 로 받은 위젯 주소 — 지금은 목업 주소를 클립보드에 복사만 한다.
   // '복사됨' 표시는 2초 뒤 원래대로 돌아온다.
   const handleCopy = (url: string, type: string) => {
-    navigator.clipboard.writeText(url);
+    // 비보안(http) 환경에서는 navigator.clipboard가 없고, 권한이 없으면 거부된다 → 오류가 나지 않게 막는다.
+    navigator.clipboard?.writeText(url).catch(() => {});
     setCopiedUrl(type);
-    setTimeout(() => setCopiedUrl(null), 2000);
+    // 연달아 누르면 앞 타이머가 '복사됨'을 일찍 지우지 않도록 이전 타이머를 지운다.
+    if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+    copiedTimerRef.current = setTimeout(() => setCopiedUrl(null), 2000);
   };
 
   return (
@@ -250,7 +307,7 @@ export default function DashboardPage() {
         {/* Logo */}
         <div className="h-16 flex items-center px-6 border-b border-slate-100 dark:border-slate-800">
            <Logo markClassName="h-[26px] w-auto" wordClassName="text-lg" />
-           <button className="ml-auto text-slate-400 hover:text-slate-600">
+           <button className="ml-auto text-slate-400 hover:text-slate-600" aria-label="사이드바 접기">
              <ChevronRight size={16} className="rotate-180"/>
            </button>
         </div>
@@ -357,6 +414,7 @@ export default function DashboardPage() {
              <button 
                className="lg:hidden p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg"
                onClick={() => setIsMobileMenuOpen(true)}
+               aria-label="메뉴 열기" // 아이콘만 있는 버튼
              >
                <Menu size={20} />
              </button>
@@ -377,16 +435,16 @@ export default function DashboardPage() {
            </div>
            
            <div className="flex items-center gap-2 lg:gap-4">
-             {/* 검색·다크모드·알림 버튼은 목업이라 동작하지 않는다. 다크모드는 스튜디오(/)에서 <html>에 붙인 'dark' 클래스를 그대로 따른다. */}
+             {/* 검색·다크모드·알림 버튼은 목업이라 동작하지 않는다. 이 셸에는 다크모드 제어가 없다 (스튜디오(/)는 떠날 때 <html>의 'dark'를 뗀다). */}
              <div className="relative hidden md:block">
                <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-               <input type="text" placeholder="검색" className="pl-10 pr-4 py-2 bg-slate-100 dark:bg-slate-800 rounded-full text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 w-64 transition-all" />
+               <input type="text" placeholder="검색" aria-label="검색" className="pl-10 pr-4 py-2 bg-slate-100 dark:bg-slate-800 rounded-full text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 w-64 transition-all" />
              </div>
              <div className="flex items-center gap-1 lg:gap-2 md:border-l border-slate-200 dark:border-slate-700 md:pl-4">
-               <button className="hidden sm:block p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full">
+               <button className="hidden sm:block p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full" aria-label="다크 모드">
                  <Moon size={20} />
                </button>
-               <button className="p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full relative">
+               <button className="p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full relative" aria-label="알림">
                  <Bell size={20} />
                  <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full border-2 border-white dark:border-[#181a20]"></span>
                </button>
@@ -399,7 +457,8 @@ export default function DashboardPage() {
                    <ChevronDown size={14} className="text-slate-400 hidden sm:block" />
                  </button>
                  
-                 <div className="absolute right-0 top-full mt-2 w-48 bg-white dark:bg-slate-800 rounded-xl shadow-xl border border-slate-200 dark:border-slate-700 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50 p-2">
+                 {/* 프로필 메뉴 — 마우스 올림 또는 키보드 포커스(:focus-visible)로 열린다 */}
+                 <div className="absolute right-0 top-full mt-2 w-48 bg-white dark:bg-slate-800 rounded-xl shadow-xl border border-slate-200 dark:border-slate-700 opacity-0 invisible group-hover:opacity-100 group-hover:visible group-has-[:focus-visible]:opacity-100 group-has-[:focus-visible]:visible transition-all duration-200 z-50 p-2">
                    <button 
                      onClick={() => navigate('/dashboard')}
                      className="w-full text-left px-4 py-2.5 text-sm font-bold rounded-lg mb-1 bg-blue-500 text-white"
@@ -456,7 +515,8 @@ export default function DashboardPage() {
                
                <div className="flex-1 w-full relative group">
                  {/* Revealed state (always takes up space) */}
-                 <div className="bg-white dark:bg-[#181a20] rounded-xl border border-blue-200 dark:border-blue-900/50 p-2 space-y-2 shadow-inner opacity-0 group-hover:opacity-100 transition-opacity duration-300">
+                 {/* 마우스 올림 또는 키보드 포커스(:focus-visible, Tab으로 복사 버튼에 왔을 때)로 보인다 */}
+                 <div className="bg-white dark:bg-[#181a20] rounded-xl border border-blue-200 dark:border-blue-900/50 p-2 space-y-2 shadow-inner opacity-0 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100 transition-opacity duration-300">
                    {/* PC URL */}
                    <div className="flex items-center gap-2">
                      <span className="text-xs font-bold text-slate-500 w-12 shrink-0 text-center">PC용</span>
@@ -486,7 +546,7 @@ export default function DashboardPage() {
                  </div>
 
                  {/* Hidden state (default) */}
-                 <div className="absolute inset-0 bg-slate-100 dark:bg-slate-800 rounded-xl z-10 flex items-center justify-center transition-opacity duration-300 group-hover:opacity-0 group-hover:pointer-events-none border border-slate-200 dark:border-slate-700">
+                 <div className="absolute inset-0 bg-slate-100 dark:bg-slate-800 rounded-xl z-10 flex items-center justify-center transition-opacity duration-300 group-hover:opacity-0 group-hover:pointer-events-none group-has-[:focus-visible]:opacity-0 group-has-[:focus-visible]:pointer-events-none border border-slate-200 dark:border-slate-700">
                    <span className="text-slate-500 dark:text-slate-400 text-sm font-bold flex items-center gap-2">
                      <Lock size={16} /> 마우스 오버하여 URL 확인
                    </span>
@@ -514,13 +574,14 @@ export default function DashboardPage() {
                           <span className="w-1 h-1 bg-slate-900 dark:bg-white rounded-full"></span>
                           현재 그룹
                         </span>
-                        <div className="relative">
+                        <div className="relative" ref={groupDropdownRef}>
                           <button 
                             onClick={() => setIsGroupDropdownOpen(!isGroupDropdownOpen)}
                             className="flex items-center justify-between w-64 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-lg px-4 py-2 text-sm text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
                           >
-                            {activeGroup.name}
-                            <ChevronDown size={16} className="text-slate-400" />
+                            {/* 긴 그룹 이름이 고정 너비(w-64) 버튼 밖으로 넘치지 않게 말줄임 */}
+                            <span className="truncate">{activeGroup.name}</span>
+                            <ChevronDown size={16} className="text-slate-400 shrink-0" />
                           </button>
                           
                           {isGroupDropdownOpen && (
@@ -592,6 +653,7 @@ export default function DashboardPage() {
                               desc={preset.desc} 
                               isChecked={preset.isChecked}
                               onDelete={() => handleDeletePreset(preset.id)}
+                              onToggle={(checked: boolean) => handleTogglePreset(preset.id, checked)}
                               onChangeDesc={(newDesc: string) => handleChangePresetDesc(preset.id, newDesc)}
                             />
                           ))
@@ -603,10 +665,12 @@ export default function DashboardPage() {
                  {/* Basic Settings */}
                  <Section title="기본 설정">
                    <SettingRow label="알림 표시">
-                     <div className="relative inline-flex items-center cursor-pointer">
-                        <input type="checkbox" className="sr-only peer" defaultChecked />
-                        <div className="w-11 h-6 bg-slate-200 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-500"></div>
-                      </div>
+                     {/* label로 감싸 스위치를 누르면 켜고 꺼지게 한다 (예전엔 div라 눌러도 반응 없음). 목업이라 값은 저장하지 않는다 */}
+                     <label className="relative inline-flex items-center cursor-pointer">
+                        {/* 화면 낭독용 이름·스위치 역할과 키보드 포커스 표시를 붙인다 */}
+                        <input type="checkbox" role="switch" aria-label="알림 표시" className="sr-only peer" defaultChecked />
+                        <div className="w-11 h-6 bg-slate-200 dark:bg-slate-700 peer-focus:outline-none peer-focus-visible:ring-2 peer-focus-visible:ring-blue-500 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-500"></div>
+                      </label>
                    </SettingRow>
                    <SettingRow label="알림 레이아웃">
                      <div className="flex flex-wrap gap-3">
@@ -637,10 +701,11 @@ export default function DashboardPage() {
                    <SettingRow label="알림 이미지">
                      <div className="flex items-center gap-3">
                        <div className="w-16 h-16 sm:w-20 sm:h-20 bg-slate-100 dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center relative group overflow-hidden shrink-0">
-                          <img src="https://picsum.photos/seed/guitar/100/100" className="w-8 h-8 sm:w-10 sm:h-10 object-contain" />
-                          <button className="absolute top-1 right-1 bg-slate-900/80 text-white rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-opacity"><X size={12}/></button>
+                          <img src="https://picsum.photos/seed/guitar/100/100" alt="알림 이미지" className="w-8 h-8 sm:w-10 sm:h-10 object-contain" />
+                          {/* 아이콘만 있는 버튼 → 이름을 붙이고, 키보드 포커스 때도 보이게 한다 */}
+                          <button aria-label="이미지 삭제" className="absolute top-1 right-1 bg-slate-900/80 text-white rounded-full p-0.5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"><X size={12}/></button>
                        </div>
-                       <button className="w-16 h-16 sm:w-20 sm:h-20 border border-dashed border-slate-300 dark:border-slate-600 rounded-lg flex items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors shrink-0">
+                       <button aria-label="이미지 추가" className="w-16 h-16 sm:w-20 sm:h-20 border border-dashed border-slate-300 dark:border-slate-600 rounded-lg flex items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors shrink-0">
                          <Plus size={24} className="text-slate-400" />
                        </button>
                      </div>
@@ -649,11 +714,11 @@ export default function DashboardPage() {
                      <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full max-w-md">
                        <div className="w-full sm:flex-1 border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm text-slate-500 bg-slate-50 dark:bg-slate-800 flex items-center justify-between">
                          <span className="truncate">sound_effect_01.mp3</span>
-                         <button className="text-slate-400 hover:text-slate-600 shrink-0 ml-2"><X size={14}/></button>
+                         <button aria-label="효과음 삭제" className="text-slate-400 hover:text-slate-600 shrink-0 ml-2"><X size={14}/></button>
                        </div>
                        <div className="flex items-center gap-2">
-                         <button className="p-2.5 bg-slate-800 text-white rounded-lg hover:bg-slate-700"><Play size={16} fill="currentColor"/></button>
-                         <button className="p-2.5 border border-slate-300 dark:border-slate-600 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800"><Plus size={16}/></button>
+                         <button aria-label="효과음 재생" className="p-2.5 bg-slate-800 text-white rounded-lg hover:bg-slate-700"><Play size={16} fill="currentColor"/></button>
+                         <button aria-label="효과음 추가" className="p-2.5 border border-slate-300 dark:border-slate-600 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800"><Plus size={16}/></button>
                        </div>
                      </div>
                    </SettingRow>
@@ -675,7 +740,9 @@ export default function DashboardPage() {
                </div>
 
                {/* Preview */}
-               <div className={`${isPreviewOpen ? 'w-full lg:w-[320px] xl:w-[400px] shrink-0 block lg:pl-8' : 'hidden'} space-y-4 transition-all duration-300`}>
+               {/* 닫기 버튼은 lg 이상에만 있으므로, 닫힘은 lg 이상에서만 숨긴다(lg:hidden).
+                   예전엔 lg에서 닫고 창을 줄이면 미리보기를 다시 열 방법이 없었다. lg 미만에서는 열림과 같은 모양이다. */}
+               <div className={`${isPreviewOpen ? 'w-full lg:w-[320px] xl:w-[400px] shrink-0 block lg:pl-8' : 'w-full shrink-0 block lg:hidden'} space-y-4 transition-all duration-300`}>
                  <div className="sticky top-6">
                    <div className="bg-white dark:bg-[#181a20] rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
                      <div className="flex items-center gap-2 p-3 bg-[#1a1d24] text-white">
@@ -686,7 +753,7 @@ export default function DashboardPage() {
                      <div className="bg-black aspect-video relative flex flex-col items-center justify-center border-b border-slate-200 dark:border-slate-800">
                        <div className="text-center w-full px-8">
                          <div className="mb-2 animate-bounce flex justify-center">
-                           <img src="https://picsum.photos/seed/character/120/120" className="w-24 h-24 object-contain drop-shadow-2xl rounded-full" />
+                           <img src="https://picsum.photos/seed/character/120/120" alt="미리보기 캐릭터" className="w-24 h-24 object-contain drop-shadow-2xl rounded-full" />
                          </div>
                          <div className="text-white font-black text-lg mb-1 leading-tight drop-shadow-lg" style={{ textShadow: '2px 2px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000' }}>
                            <span className="text-[#00e5ff]">투네이션</span>님이 <span className="text-white">1,000원</span>을 후원<br/>하셨습니다!
@@ -736,7 +803,7 @@ export default function DashboardPage() {
           >
             <div className="flex items-center justify-between p-4 sm:p-6 border-b border-slate-100 dark:border-slate-700">
               <h2 className="text-lg font-bold text-slate-900 dark:text-white">프리셋 그룹 관리</h2>
-              <button onClick={() => setIsGroupModalOpen(false)} className="text-slate-400 hover:text-slate-600">
+              <button onClick={() => setIsGroupModalOpen(false)} aria-label="닫기" className="text-slate-400 hover:text-slate-600">
                 <X size={20} />
               </button>
             </div>
@@ -751,7 +818,8 @@ export default function DashboardPage() {
                           type="text"
                           value={editingGroupName}
                           onChange={(e) => setEditingGroupName(e.target.value)}
-                          onKeyDown={(e) => e.key === 'Enter' && handleSaveGroupName()}
+                          // 한글 조합 중 Enter는 조합 확정용이라 무시한다 (조합 중 저장하면 마지막 글자가 빠지거나 두 번 처리됨)
+                          onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && handleSaveGroupName()}
                           className="w-full bg-transparent text-sm text-slate-700 dark:text-slate-200 focus:outline-none border-b border-blue-500"
                           autoFocus
                           onBlur={handleSaveGroupName}
@@ -768,12 +836,14 @@ export default function DashboardPage() {
                           setIsEditingGroupName(true);
                         }}
                         className="p-1.5 text-slate-400 hover:text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-md transition-colors"
+                        aria-label="그룹 이름 수정"
                       >
                         <Pencil size={14} />
                       </button>
                       <button 
                         onClick={() => handleDeleteGroup(group.id)}
                         className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-md transition-colors"
+                        aria-label="그룹 삭제"
                       >
                         <X size={14} />
                       </button>

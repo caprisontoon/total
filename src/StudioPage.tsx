@@ -117,11 +117,12 @@ const FormGroup = ({ label, children }: { label: string, children: React.ReactNo
   </div>
 );
 
-const Input = ({ value, onChange, type = "text", className = "" }: any) => (
+const Input = ({ value, onChange, onBlur, type = "text", className = "" }: any) => (
   <input 
     type={type} 
     value={value} 
     onChange={onChange}
+    onBlur={onBlur}
     className={`w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-200 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all shadow-sm ${className}`}
   />
 );
@@ -146,8 +147,8 @@ const Select = ({ value, onChange, options }: any) => (
 export default function StudioPage() {
   const navigate = useNavigate();
   // 다크모드: localStorage 'theme' 값을 따르고, 값이 없으면 OS 설정(prefers-color-scheme)을 따른다.
-  // 아래 effect가 document.documentElement에 'dark' 클래스를 붙이고 'theme'을 저장하므로,
-  // 이 화면에서 정한 테마가 같은 탭의 다른 화면(대시보드 등)에도 그대로 남는다.
+  // 아래 effect가 document.documentElement에 'dark' 클래스를 붙이고 'theme'을 저장한다.
+  // 이 화면을 떠날 때는 'dark' 클래스를 떼어, 다크모드 제어가 없는 다른 화면(대시보드·크리에이터 등)으로 새지 않게 한다.
   const [isDarkMode, setIsDarkMode] = useState(() => {
     if (typeof window !== 'undefined') {
       return localStorage.getItem('theme') === 'dark' || (!('theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches);
@@ -158,14 +159,23 @@ export default function StudioPage() {
   const [mobileMenuView, setMobileMenuView] = useState<'closed' | 'left' | 'right'>('closed');
   const [canvasMode, setCanvasMode] = useState<'pc' | 'mobile'>('pc');
   const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // [서버 연결] 실서버: 복사할 주소는 GET /widgets/alertbox/url 로 받은 위젯 주소 — 지금은 목업 주소를 클립보드에 복사만 한다.
   // '복사됨' 표시는 2초 뒤 원래대로 돌아온다.
   const handleCopy = (url: string, type: string) => {
-    navigator.clipboard.writeText(url);
+    // 비보안(http) 환경에서는 navigator.clipboard가 없고, 권한이 없으면 거부된다 → 오류가 나지 않게 막는다.
+    navigator.clipboard?.writeText(url).catch(() => {});
     setCopiedUrl(type);
-    setTimeout(() => setCopiedUrl(null), 2000);
+    // 연달아 누르면 앞 타이머가 '복사됨'을 일찍 지우지 않도록 이전 타이머를 지운다.
+    if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+    copiedTimerRef.current = setTimeout(() => setCopiedUrl(null), 2000);
   };
+
+  // 화면을 떠날 때 남은 '복사됨' 타이머를 지운다 (언마운트 뒤 setState 방지).
+  useEffect(() => () => {
+    if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+  }, []);
 
   const canvasWidth = canvasMode === 'pc' ? 1920 : 1080;
   const canvasHeight = canvasMode === 'pc' ? 1080 : 1920;
@@ -179,6 +189,14 @@ export default function StudioPage() {
       localStorage.setItem('theme', 'light');
     }
   }, [isDarkMode]);
+
+  // 이 화면을 떠날 때 <html>의 'dark'를 떼어 다른 화면에 다크가 새지 않게 한다 (저장된 'theme' 값은 그대로 둔다).
+  useEffect(() => () => {
+    document.documentElement.classList.remove('dark');
+  }, []);
+
+  // 효과음 볼륨 슬라이더 값 — 옆의 % 표시가 슬라이더를 따라가도록 상태로 둔다 (목업이라 저장하지 않음).
+  const [soundVolume, setSoundVolume] = useState(50);
 
   const [widgets, setWidgets] = useState<Widget[]>(INITIAL_WIDGETS);
   const [selectedId, setSelectedId] = useState<string | null>('w-1');
@@ -234,7 +252,8 @@ export default function StudioPage() {
   // 캔버스는 배열 뒤쪽 위젯일수록 zIndex가 커서 위에 그려진다.
   const handleDrop = (e: React.DragEvent, targetId: string) => {
     e.preventDefault();
-    if (!draggedWidgetId || draggedWidgetId === targetId) return;
+    // 자기 자리에 놓아도 끌기 표시(반투명)가 남지 않게 먼저 초기화한다.
+    if (!draggedWidgetId || draggedWidgetId === targetId) { setDraggedWidgetId(null); return; }
 
     setWidgets(prev => {
       const displayed = [...prev].reverse();
@@ -381,7 +400,9 @@ export default function StudioPage() {
   };
 
   const handleDeleteGroup = () => {
-    if (!selectedWidget || !isPresetSupportedTab || !currentAlertSettings || currentAlertSettings.presetGroups.length <= 1) {
+    // '최소 1개' 안내는 그룹이 하나뿐일 때만 띄우고, 편집 대상이 없을 때는 조용히 끝낸다.
+    if (!selectedWidget || !isPresetSupportedTab || !currentAlertSettings) return;
+    if (currentAlertSettings.presetGroups.length <= 1) {
       alert('최소 1개의 프리셋 그룹이 필요합니다.');
       return;
     }
@@ -465,7 +486,9 @@ export default function StudioPage() {
   };
 
   const handleDeletePreset = (presetId: string) => {
-    if (!selectedWidget || !isPresetSupportedTab || !activeGroup || activeGroup.presets.length <= 1 || !currentAlertSettings) {
+    // '최소 1개' 안내는 구간이 하나뿐일 때만 띄우고, 편집 대상이 없을 때는 조용히 끝낸다.
+    if (!selectedWidget || !isPresetSupportedTab || !activeGroup || !currentAlertSettings) return;
+    if (activeGroup.presets.length <= 1) {
       alert('최소 1개의 프리셋이 필요합니다.');
       return;
     }
@@ -520,6 +543,7 @@ export default function StudioPage() {
           <button 
             className="md:hidden p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg"
             onClick={() => setMobileMenuView(mobileMenuView === 'closed' ? (selectedId ? 'right' : 'left') : 'closed')}
+            aria-label="메뉴" // 아이콘만 있는 버튼이라 화면 낭독용 이름을 붙인다
           >
             <Menu size={20} />
           </button>
@@ -576,8 +600,8 @@ export default function StudioPage() {
             <button className="flex items-center gap-2 px-4 py-1.5 text-sm font-medium text-white bg-emerald-600 hover:bg-emerald-500 rounded transition-colors shadow-lg shadow-emerald-900/20">
               <span>URL 복사</span>
             </button>
-            {/* Dropdown */}
-            <div className="absolute right-0 top-full mt-2 w-80 bg-white dark:bg-[#181a20] rounded-xl border border-slate-200 dark:border-slate-800 shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50 p-2 space-y-2">
+            {/* Dropdown — 마우스 올림 또는 키보드 포커스(:focus-visible)로 열린다 */}
+            <div className="absolute right-0 top-full mt-2 w-80 bg-white dark:bg-[#181a20] rounded-xl border border-slate-200 dark:border-slate-800 shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible group-has-[:focus-visible]:opacity-100 group-has-[:focus-visible]:visible transition-all duration-200 z-50 p-2 space-y-2">
               {/* PC URL */}
               <div className="flex items-center gap-2">
                 <span className="text-xs font-bold text-slate-500 w-12 shrink-0 text-center">PC용</span>
@@ -740,6 +764,7 @@ export default function StudioPage() {
                     onDragStart={(e) => handleDragStart(e, widget.id)}
                     onDragOver={handleDragOver}
                     onDrop={(e) => handleDrop(e, widget.id)}
+                    onDragEnd={() => setDraggedWidgetId(null)} // 목록 밖에 놓거나 취소해도 반투명 표시를 지운다
                     className={`flex items-center justify-between p-2 rounded-lg border cursor-pointer transition-colors shadow-sm ${selectedId === widget.id ? 'bg-blue-50 dark:bg-blue-500/10 border-blue-200 dark:border-blue-500/50 text-blue-600 dark:text-blue-400' : 'bg-white dark:bg-[#22252d] border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-500 hover:bg-slate-50 dark:hover:bg-[#2a2d36]'} ${draggedWidgetId === widget.id ? 'opacity-50' : ''}`}
                     onClick={() => { setSelectedId(widget.id); setMobileMenuView('right'); }}
                   >
@@ -754,6 +779,7 @@ export default function StudioPage() {
                       <button 
                         className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
                         onClick={(e) => { e.stopPropagation(); updateWidgetLayout(widget.id, { visible: !widget[canvasMode].visible }); }}
+                        aria-label={widget[canvasMode].visible ? '숨기기' : '보이기'} // 아이콘(눈)만 있는 버튼
                       >
                         {widget[canvasMode].visible ? <Eye size={14} /> : <EyeOff size={14} />}
                       </button>
@@ -775,7 +801,7 @@ export default function StudioPage() {
           <div className="flex-1 overflow-y-auto custom-scrollbar">
           {/* Mobile Back Button */}
           <div className="md:hidden p-3 border-b border-slate-200 dark:border-slate-800 flex items-center gap-2 bg-slate-50 dark:bg-slate-800/50">
-            <button onClick={() => setMobileMenuView('left')} className="p-1 text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors">
+            <button onClick={() => setMobileMenuView('left')} aria-label="목록으로 돌아가기" className="p-1 text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors">
               <ChevronLeft size={20} />
             </button>
             <span className="text-sm font-bold text-slate-700 dark:text-slate-200">목록으로 돌아가기</span>
@@ -794,8 +820,9 @@ export default function StudioPage() {
                 </div>
                 {selectedWidget.type === 'integrated-alert' && (
                   <label className="relative inline-flex items-center cursor-pointer shrink-0" title={`위젯 사용하기 (${canvasMode === 'pc' ? 'PC' : '모바일'})`}>
-                    <input type="checkbox" className="sr-only peer" checked={selectedWidget[canvasMode].visible} onChange={() => updateWidgetLayout(selectedWidget.id, { visible: !selectedWidget[canvasMode].visible })} />
-                    <div className="w-9 h-5 bg-slate-300 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-500"></div>
+                    {/* 화면 낭독용 이름·스위치 역할과 키보드 포커스 표시(peer-focus-visible)를 붙인다 */}
+                    <input type="checkbox" role="switch" aria-label={`위젯 사용하기 (${canvasMode === 'pc' ? 'PC' : '모바일'})`} className="sr-only peer" checked={selectedWidget[canvasMode].visible} onChange={() => updateWidgetLayout(selectedWidget.id, { visible: !selectedWidget[canvasMode].visible })} />
+                    <div className="w-9 h-5 bg-slate-300 dark:bg-slate-700 peer-focus:outline-none peer-focus-visible:ring-2 peer-focus-visible:ring-blue-500 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-500"></div>
                   </label>
                 )}
               </div>
@@ -805,8 +832,9 @@ export default function StudioPage() {
                   <div className="flex items-center justify-between p-3 bg-white dark:bg-[#22252d] border border-slate-200 dark:border-slate-700 rounded-lg shadow-sm">
                     <span className="text-sm font-medium text-slate-800 dark:text-slate-200">위젯 사용하기 ({canvasMode === 'pc' ? 'PC' : '모바일'})</span>
                     <label className="relative inline-flex items-center cursor-pointer">
-                      <input type="checkbox" className="sr-only peer" checked={selectedWidget[canvasMode].visible} onChange={() => updateWidgetLayout(selectedWidget.id, { visible: !selectedWidget[canvasMode].visible })} />
-                      <div className="w-9 h-5 bg-slate-300 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-500"></div>
+                      {/* 화면 낭독용 이름·스위치 역할과 키보드 포커스 표시(peer-focus-visible)를 붙인다 */}
+                      <input type="checkbox" role="switch" aria-label={`위젯 사용하기 (${canvasMode === 'pc' ? 'PC' : '모바일'})`} className="sr-only peer" checked={selectedWidget[canvasMode].visible} onChange={() => updateWidgetLayout(selectedWidget.id, { visible: !selectedWidget[canvasMode].visible })} />
+                      <div className="w-9 h-5 bg-slate-300 dark:bg-slate-700 peer-focus:outline-none peer-focus-visible:ring-2 peer-focus-visible:ring-blue-500 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-500"></div>
                     </label>
                   </div>
                 </div>
@@ -821,11 +849,12 @@ export default function StudioPage() {
                     <FormGroup label="Y 위치">
                       <Input type="number" value={selectedWidget[canvasMode].y} onChange={(e: any) => updateWidgetLayout(selectedWidget.id, { y: Number(e.target.value) })} />
                     </FormGroup>
+                    {/* 너비·높이: 빈칸은 무시하고(0으로 바뀌어 위젯이 사라지던 문제), 입력을 마치면(blur) 끌어서 줄일 때와 같은 최소 20px로 맞춘다 */}
                     <FormGroup label="너비 (Width)">
-                      <Input type="number" value={selectedWidget[canvasMode].width} onChange={(e: any) => updateWidgetLayout(selectedWidget.id, { width: Number(e.target.value) })} />
+                      <Input type="number" value={selectedWidget[canvasMode].width} onChange={(e: any) => { if (e.target.value !== '') updateWidgetLayout(selectedWidget.id, { width: Number(e.target.value) }); }} onBlur={() => updateWidgetLayout(selectedWidget.id, { width: Math.max(selectedWidget[canvasMode].width, 20) })} />
                     </FormGroup>
                     <FormGroup label="높이 (Height)">
-                      <Input type="number" value={selectedWidget[canvasMode].height} onChange={(e: any) => updateWidgetLayout(selectedWidget.id, { height: Number(e.target.value) })} />
+                      <Input type="number" value={selectedWidget[canvasMode].height} onChange={(e: any) => { if (e.target.value !== '') updateWidgetLayout(selectedWidget.id, { height: Number(e.target.value) }); }} onBlur={() => updateWidgetLayout(selectedWidget.id, { height: Math.max(selectedWidget[canvasMode].height, 20) })} />
                     </FormGroup>
                   </div>
                 </Accordion>
@@ -872,7 +901,7 @@ export default function StudioPage() {
                             })}
                           >
                             <span className="text-sm font-medium">{preset.minAmount.toLocaleString()} 캐시 이상</span>
-                            <button onClick={(e) => { e.stopPropagation(); handleDeletePreset(preset.id); }} className="p-1 text-slate-400 hover:text-red-600 dark:hover:text-red-400 rounded hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"><Trash2 size={14}/></button>
+                            <button onClick={(e) => { e.stopPropagation(); handleDeletePreset(preset.id); }} aria-label="금액 구간 삭제" className="p-1 text-slate-400 hover:text-red-600 dark:hover:text-red-400 rounded hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"><Trash2 size={14}/></button>
                           </div>
                         ))}
                         <button onClick={handleAddPreset} className="w-full py-2 border border-dashed border-slate-300 dark:border-slate-600 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:border-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-sm flex items-center justify-center gap-2 transition-all">
@@ -889,7 +918,8 @@ export default function StudioPage() {
                 <div className="space-y-4">
                   <FormGroup label="최소 후원 캐시">
                     <div className="flex items-center gap-2">
-                      <Input type="number" value={editingPreset?.minAmount || 0} onChange={(e: any) => handleSettingChange({ minAmount: Number(e.target.value) })} />
+                      {/* 최소 후원 캐시는 음수가 될 수 없으므로 0 아래로는 0으로 맞춘다 */}
+                      <Input type="number" value={editingPreset?.minAmount || 0} onChange={(e: any) => handleSettingChange({ minAmount: Math.max(0, Number(e.target.value)) })} />
                       <span className="text-sm text-slate-400 shrink-0">캐시</span>
                     </div>
                   </FormGroup>
@@ -921,7 +951,8 @@ export default function StudioPage() {
                     </FormGroup>
                   </div>
                   <FormGroup label="텍스트 애니메이션">
-                    <Select value="Pulse" onChange={() => {}} options={['None', 'Pulse', 'Wave', 'Wiggle']} />
+                    {/* 값이 'Pulse'로 고정돼 고를 수 없던 것을 등장·퇴장 효과처럼 편집 중인 구간에 저장한다 (기본값 Pulse) */}
+                    <Select value={editingPreset?.textAnimation || 'Pulse'} onChange={(e: any) => handleSettingChange({ textAnimation: e.target.value })} options={['None', 'Pulse', 'Wave', 'Wiggle']} />
                   </FormGroup>
                 </div>
               </Accordion>
@@ -944,7 +975,7 @@ export default function StudioPage() {
                         <Music size={14} className="text-slate-400 dark:text-slate-500" />
                         <span className="text-sm text-slate-600 dark:text-slate-300 truncate">default_alert.mp3</span>
                       </div>
-                      <button className="p-2 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded transition-colors">
+                      <button aria-label="효과음 재생" className="p-2 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded transition-colors">
                         <Play size={16} className="text-slate-600 dark:text-slate-300" />
                       </button>
                     </div>
@@ -952,8 +983,9 @@ export default function StudioPage() {
                   <FormGroup label="효과음 볼륨">
                     <div className="flex items-center gap-3">
                       <Volume2 size={16} className="text-slate-400 dark:text-slate-500" />
-                      <input type="range" min="0" max="100" defaultValue="50" className="flex-1 accent-blue-500" />
-                      <span className="text-xs text-slate-500 dark:text-slate-400 w-8 text-right">50%</span>
+                      {/* 슬라이더를 움직이면 % 표시도 함께 바뀌도록 상태와 연결한다 */}
+                      <input type="range" min="0" max="100" value={soundVolume} onChange={(e) => setSoundVolume(Number(e.target.value))} aria-label="효과음 볼륨" className="flex-1 accent-blue-500" />
+                      <span className="text-xs text-slate-500 dark:text-slate-400 w-8 text-right">{soundVolume}%</span>
                     </div>
                   </FormGroup>
                 </div>
@@ -989,9 +1021,9 @@ export default function StudioPage() {
                     </FormGroup>
                     <FormGroup label="텍스트 정렬">
                       <div className="flex items-center bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg overflow-hidden shadow-sm">
-                        <button className="flex-1 py-1.5 flex justify-center hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors"><AlignLeft size={16} /></button>
-                        <button className="flex-1 py-1.5 flex justify-center bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white transition-colors"><AlignCenter size={16} /></button>
-                        <button className="flex-1 py-1.5 flex justify-center hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors"><AlignRight size={16} /></button>
+                        <button aria-label="왼쪽 정렬" className="flex-1 py-1.5 flex justify-center hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors"><AlignLeft size={16} /></button>
+                        <button aria-label="가운데 정렬" className="flex-1 py-1.5 flex justify-center bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white transition-colors"><AlignCenter size={16} /></button>
+                        <button aria-label="오른쪽 정렬" className="flex-1 py-1.5 flex justify-center hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors"><AlignRight size={16} /></button>
                       </div>
                     </FormGroup>
                   </div>

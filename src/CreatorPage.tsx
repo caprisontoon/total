@@ -1,7 +1,7 @@
 // 크리에이터 페이지(/creator) — 도네이터가 보는 크리에이터 후원 페이지(사이드바 프로필 + 후원 폼 + 채널 영상).
 // 로그인 사용자·잔액·채널 정보·영상 목록은 서버 데이터라 creatorApi(src/api/creator.ts)에서 받는다.
 // 후원 탭 목록·푸터 문구는 화면 설정값이라 이 파일에 둔다. 다크모드는 이 화면 안에서만 켜고 끈다(최상위 div의 'dark').
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { 
   Menu, ChevronDown,
@@ -25,6 +25,14 @@ export default function CreatorPage() {
   const [activeTab, setActiveTab] = useState('텍스트');
   const [showVideos, setShowVideos] = useState(false);
   const [selectedVideo, setSelectedVideo] = useState<CreatorVideo | null>(null);
+
+  // 영상 창이 열려 있을 때 Esc로 닫는다.
+  useEffect(() => {
+    if (!selectedVideo) return;
+    const onKeyDown = (e: KeyboardEvent) => { if (e.key === 'Escape') setSelectedVideo(null); };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [selectedVideo]);
 
   const tabs = [
     { id: '텍스트', label: '텍스트' },
@@ -157,8 +165,12 @@ export default function CreatorPage() {
         <div className="p-4 border-t border-slate-200 dark:border-slate-800 mt-auto">
           <div className="flex items-center justify-between">
             <span className="text-sm font-bold text-slate-600 dark:text-slate-400">어두운 테마</span>
+            {/* 스위치 역할·켜짐 상태·이름을 화면 낭독기에 알린다 */}
             <button 
               onClick={() => setIsDarkMode(!isDarkMode)}
+              role="switch"
+              aria-checked={isDarkMode}
+              aria-label="어두운 테마"
               className={`w-10 h-5 rounded-full relative transition-colors ${isDarkMode ? 'bg-blue-500' : 'bg-slate-300'}`}
             >
               <div className={`w-4 h-4 rounded-full bg-white absolute top-0.5 transition-transform ${isDarkMode ? 'translate-x-5' : 'translate-x-0.5'}`}></div>
@@ -204,7 +216,7 @@ export default function CreatorPage() {
               <Heart size={16} />
               즐겨찾기
             </button>
-            <button className="p-2 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+            <button aria-label="메뉴" className="p-2 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
               <Menu size={16} />
             </button>
             <button className="flex items-center gap-1 px-4 py-2 bg-slate-100 dark:bg-slate-800 rounded-lg text-sm font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors ml-2">
@@ -222,7 +234,8 @@ export default function CreatorPage() {
                 <ChevronDown size={14} className="text-slate-400 hidden sm:block" />
               </button>
               
-              <div className="absolute right-0 top-full mt-2 w-48 bg-white dark:bg-slate-800 rounded-xl shadow-xl border border-slate-200 dark:border-slate-700 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50 p-2">
+              {/* 프로필 메뉴 — 마우스 올림 또는 키보드 포커스(:focus-visible)로 열린다 */}
+              <div className="absolute right-0 top-full mt-2 w-48 bg-white dark:bg-slate-800 rounded-xl shadow-xl border border-slate-200 dark:border-slate-700 opacity-0 invisible group-hover:opacity-100 group-hover:visible group-has-[:focus-visible]:opacity-100 group-has-[:focus-visible]:visible transition-all duration-200 z-50 p-2">
                 <button 
                   onClick={() => navigate('/dashboard')}
                   className="w-full text-left px-4 py-2.5 text-sm font-bold rounded-lg mb-1 bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors"
@@ -245,7 +258,8 @@ export default function CreatorPage() {
             <div className="flex justify-end mb-4">
               <div className="flex items-center gap-2 bg-slate-100 dark:bg-slate-800 px-3 py-1.5 rounded-full">
                 <span className="text-xs font-bold text-slate-500 dark:text-slate-400">시청모드</span>
-                <button className="w-8 h-4 rounded-full bg-slate-300 dark:bg-slate-600 relative">
+                {/* 목업 스위치(늘 꺼짐) — 역할·상태·이름만 알린다 */}
+                <button role="switch" aria-checked={false} aria-label="시청모드" className="w-8 h-4 rounded-full bg-slate-300 dark:bg-slate-600 relative">
                   <div className="w-3 h-3 rounded-full bg-white absolute top-0.5 left-0.5"></div>
                 </button>
               </div>
@@ -321,7 +335,8 @@ export default function CreatorPage() {
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <span className="text-sm font-bold text-slate-700 dark:text-slate-300">프로필 숨기기</span>
-                  <button className="w-10 h-5 rounded-full bg-slate-300 dark:bg-slate-600 relative">
+                  {/* 목업 스위치(늘 꺼짐) — 역할·상태·이름만 알린다 */}
+                  <button role="switch" aria-checked={false} aria-label="프로필 숨기기" className="w-10 h-5 rounded-full bg-slate-300 dark:bg-slate-600 relative">
                     <div className="w-4 h-4 rounded-full bg-white absolute top-0.5 left-0.5"></div>
                   </button>
                 </div>
@@ -435,6 +450,7 @@ export default function CreatorPage() {
           >
             <button 
               onClick={() => setSelectedVideo(null)}
+              aria-label="닫기"
               className="absolute top-4 right-4 z-10 w-8 h-8 bg-black/50 hover:bg-black/70 text-white rounded-full flex items-center justify-center transition-colors"
             >
               <X size={20} />
