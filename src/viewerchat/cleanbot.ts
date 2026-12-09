@@ -18,7 +18,8 @@ export function normalize(raw: string): string {
   let s = raw.toLowerCase();
   // NFKC로 호환 문자(전각 영숫자 등)를 표준 문자로 바꾼다.
   // 주의: 호환 자모(ㅅ·ㅋ 등)도 조합용 자모로 바뀌어 아래 정규식에서 지워진다 → 자음 · 모음만 쓴 글은 빈 문자열이 된다 (알려진 버그).
-  //   고치면 가짜 채팅의 'ㅋㅋㅋㅋㅋ :ㅋㅋ:' 같은 문장이 늘 '도배'로 가려지므로 기획 결정 뒤에 고친다.
+  //   그래서 'ㅅㅂ' 같은 글은 욕설 판정에서 빠진다. 결정 9-1: 욕설 판정은 실서버 클린봇에 맡기고 여기서는 고치지 않는다.
+  //   도배 판정은 이 값이 비면 원문(공백 제거)으로 비교하므로 'ㅋㅋㅋ'도 같은 사람이 되풀이하면 잡힌다 (spamKey).
   s = s.normalize('NFKC');
   s = s.replace(/[\s​-‏﻿]/g, '');
   s = s.split('').map((ch) => LEET[ch] ?? ch).join('');
@@ -47,8 +48,9 @@ export function toJamo(s: string): string {
 
 /* ── 3. dictScore — 금칙어 사전 + ALLOW 예외 ── */
 // 자모 단위로도 매칭해 초성 변형 우회를 잡으려는 것이다.
-// 주의: LEET에서 '1'→'l'이 되어 '시1발'처럼 숫자를 끼운 욕설은 통과한다 (알려진 버그).
-//   한글만 남겨 다시 보면 잡히지만 '1시 1발'·'개 3 같은' 같은 정상 글이 가려져서 기획 결정 뒤에 고친다.
+// '시1발'처럼 숫자를 끼운 욕설은 LEET에서 '1'→'l'이 되어 통과한다.
+//   결정 9-1: 잡지 않기로 했다 — 한글만 남겨 다시 보면 잡히지만 '1시 1발'·'개 3 같은' 같은 정상 글까지 가려진다.
+//   이런 우회 표현은 실서버 클린봇이 판정한다.
 // 주의: 'ㅅㅂ'처럼 자음만 쓴 글은 normalize에서 지워져 통과한다 (알려진 버그, 위 normalize 주석 참고).
 // 'africa'는 테스트용으로 보이는 단어라 'africa 여행' 같은 글이 오탐된다 (값은 그대로 둠).
 const DICT = [
@@ -74,41 +76,40 @@ export function dictScore(norm: string): number {
   return hits;
 }
 
-/* ── 4. spamScore — 직전 메시지 중복 · 문자 반복 · 연속 발화 ── */
+/* ── 4. spamScore — 같은 사람이 같은 말을 짧은 시간에 되풀이하면 도배 (결정 9-1) ── */
+// 예전 규칙은 결정 9-1에 따라 모두 뺐다.
+//  - '직전 6개 메시지와 같은 내용': 누가 말했는지 보지 않았다. 게다가 원문을 기억하고 정규화한 값과 비교해서 거의 걸리지 않았고,
+//    비교만 고치면 문장 풀이 작은 가짜 채팅은 남이 한 말과 겹치는 일이 잦아 39%가 가려졌다.
+//  - '같은 사람 연속 3~4번': 내용이 달라도 도배로 봐서, 내가 다른 말을 4번 이어서 보내도 가려졌다.
+//  - '같은 글자 · 토막 반복'(ㅋㅋㅋ, 헤헤헤…): 한 메시지 안의 반복은 '같은 말을 되풀이'가 아니라서 뺐다.
+// 횟수 · 시간 기준은 예전 코드에 없던 값이라 새로 정했다: 같은 사람이 같은 말을 30초 안에 3번째 보내면 도배.
+// (가짜 채팅은 1.1초마다 사람 8명 × 문장 15개에서 무작위로 고르므로 이 조건에 걸리는 일이 거의 없다)
+export const SPAM_REPEAT = 3;
+export const SPAM_WINDOW_MS = 30_000;
+
 export type SpamMemory = {
-  /** 최근 메시지 본문 — spamScore는 정규화된 값과 비교하지만, 호출하는 쪽(hooks.ts)이 원문을 넣고 있어 중복 판정이 거의 안 된다 (알려진 버그) */
-  recent: string[];
-  /** uid → 연속 발화 횟수 */
-  userReg: Record<string, number>;
-  /** 마지막으로 말한 uid */
-  lastUid: string | null;
+  /** 최근 30초 동안의 메시지 — 누가(uid) 무슨 말(key)을 언제(at, ms) 했는지 */
+  history: { uid: string; key: string; at: number }[];
 };
 
-export const newSpamMemory = (): SpamMemory => ({ recent: [], userReg: {}, lastUid: null });
+export const newSpamMemory = (): SpamMemory => ({ history: [] });
 
-export function spamScore(norm: string, uid: string, mem: SpamMemory): number {
-  let score = 0;
-
-  // 직전 메시지들과 완전히 같은 내용
-  if (mem.recent.includes(norm)) score += 2;
-
-  // 같은 문자 5회 이상 반복 (ㅋㅋㅋ 류는 흔하므로 임계를 높게 둔다)
-  if (/(.)\1{5,}/.test(norm)) score += 1;
-  // 같은 토막 3회 이상 반복
-  if (/(.{2,6})\1{2,}/.test(norm)) score += 2;
-
-  // 동일 유저 연속 발화
-  const streak = mem.lastUid === uid ? (mem.userReg[uid] ?? 0) + 1 : 1;
-  if (streak >= 4) score += 2;
-  else if (streak >= 3) score += 1;
-
-  return score;
+/** 같은 말인지 비교할 값 — 공백 · 기호 · 대소문자 차이는 같은 말로 본다. 정규화하면 비는 글('ㅋㅋㅋ' 등)은 원문에서 공백만 뺀다. */
+export function spamKey(raw: string): string {
+  return normalize(raw) || raw.toLowerCase().replace(/\s+/g, '');
 }
 
-export function rememberSpam(norm: string, uid: string, mem: SpamMemory): SpamMemory {
-  const recent = [...mem.recent, norm].slice(-6);
-  const streak = mem.lastUid === uid ? (mem.userReg[uid] ?? 0) + 1 : 1;
-  return { recent, userReg: { ...mem.userReg, [uid]: streak }, lastUid: uid };
+/** 이번 메시지까지 세어 같은 사람이 같은 말을 SPAM_REPEAT번 하면 2점(= 도배), 아니면 0점. 원문을 넣는다. */
+export function spamScore(raw: string, uid: string, mem: SpamMemory, now = Date.now()): number {
+  const key = spamKey(raw);
+  const before = mem.history.filter((h) => h.uid === uid && h.key === key && now - h.at < SPAM_WINDOW_MS).length;
+  return before + 1 >= SPAM_REPEAT ? 2 : 0;
+}
+
+/** 판정한 메시지를 기억한다 (가려진 메시지도 센다). 30초가 지난 기록은 버린다. */
+export function rememberSpam(raw: string, uid: string, mem: SpamMemory, now = Date.now()): SpamMemory {
+  const history = mem.history.filter((h) => now - h.at < SPAM_WINDOW_MS);
+  return { history: [...history, { uid, key: spamKey(raw), at: now }] };
 }
 
 /* ── 5. 광고 / 연락처 패턴 ── */
@@ -130,13 +131,14 @@ export function adScore(raw: string, norm: string): number {
 }
 
 /* ── 6. judge ── */
-export function judge(raw: string, uid: string, mem: SpamMemory): Judgement {
+export function judge(raw: string, uid: string, mem: SpamMemory, now = Date.now()): Judgement {
   const norm = normalize(raw);
-  if (!norm) return { verdict: 'pass' };
+  const spam = spamScore(raw, uid, mem, now);
+  // 정규화하면 비는 글은 욕설 · 광고 판정을 건너뛰고 도배만 본다 (normalize 주석 참고)
+  if (!norm) return spam >= 2 ? { verdict: 'blind', reason: '도배' } : { verdict: 'pass' };
 
   const dict = dictScore(norm);
   const ad = adScore(raw, norm);
-  const spam = spamScore(norm, uid, mem);
 
   // 우선순위: 욕설 > 광고 > 도배
   let reason: BlindReason | null = null;

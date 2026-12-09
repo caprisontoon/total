@@ -71,9 +71,11 @@ export function useChatFeed(opts: FeedOptions) {
   /** 클린봇 판정을 거쳐 메시지를 넣는다. 판정은 채널별 스팸 메모리를 사용한다. */
   // [서버 연결] 실서버: 클린봇 판정은 서버가 하고 메시지의 blind 필드로 내려준다 — 지금은 화면(cleanbot.ts)에서 판정을 흉내 낸다
   const pushJudged = useCallback((id: string, base: Omit<Extract<ChatLine, { kind: 'msg' }>, 'kind' | 'id' | 'blind'>) => {
+    // 도배는 '같은 사람이 같은 말을 30초 안에 3번'(cleanbot.ts)이라 원문 · uid · 시각을 함께 넘긴다. 내 메시지도 같은 규칙이다.
     const mem = memRef.current[id];
-    const verdict = optsRef.current.cleanbot ? judge(base.text, base.uid, mem) : ({ verdict: 'pass' } as const);
-    memRef.current[id] = rememberSpam(base.text, base.uid, mem);
+    const now = Date.now();
+    const verdict = optsRef.current.cleanbot ? judge(base.text, base.uid, mem, now) : ({ verdict: 'pass' } as const);
+    memRef.current[id] = rememberSpam(base.text, base.uid, mem, now);
     push(id, { kind: 'msg', id: nextId(), ...base, blind: verdict.verdict === 'blind' ? verdict.reason : undefined });
   }, [push]);
 
@@ -96,8 +98,9 @@ export function useChatFeed(opts: FeedOptions) {
         const u = ch.users[Math.floor(Math.random() * ch.users.length)];
         const text = ch.lines[Math.floor(Math.random() * ch.lines.length)];
         const mem = memRef.current[ch.id];
-        const v = optsRef.current.cleanbot ? judge(text, u.uid, mem) : ({ verdict: 'pass' } as const);
-        memRef.current[ch.id] = rememberSpam(text, u.uid, mem);
+        const now = Date.now();
+        const v = optsRef.current.cleanbot ? judge(text, u.uid, mem, now) : ({ verdict: 'pass' } as const);
+        memRef.current[ch.id] = rememberSpam(text, u.uid, mem, now);
         push(ch.id, {
           kind: 'msg', id: nextId(), uid: u.uid, nick: u.nick, color: u.color, badge: u.badge, text,
           blind: v.verdict === 'blind' ? v.reason : undefined,

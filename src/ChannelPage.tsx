@@ -13,7 +13,11 @@ import LiveChat from './viewerchat/LiveChat';
 
 // 채널 페이지 (시청) — ⑦-7-4 · 7-5. 자체 플레이어 + 채팅 + 그리드 설치 안내.
 // 1단계 정책: 후원은 시청 화면 안이 아니라 기존 후원 페이지로 이동한다.
-// 채널 정보는 liveApi로 받는다. 채팅 패널(viewerchat/LiveChat)은 지금 보는 채널과 별개인 목업 채널을 보여준다.
+// 채널 정보는 liveApi로 받는다. 채팅 패널(viewerchat/LiveChat)은 지금 보는 채널과 별개인 목업 채널을 보여준다
+// (방송 상태만 이 채널 것을 넘겨 오프라인이면 입력을 잠근다).
+// 좁은 화면(결정 11-1 · 11-2): 1280px(xl) 미만에서는 채팅을 옆이 아니라 플레이어 · 방송 정보 아래에 둔다.
+//   옆에 두면 방송 정보 칸이 좁아져 제목 · 태그가 한 글자씩 세로로 쌓이고 후원 버튼 줄이 채팅 밑으로 잘렸다.
+//   휴대폰 너비(640px 미만)에서는 플레이어를 화면 끝까지 채운다. 1280px 이상 배치는 그대로다.
 
 // '다른 라이브' 목록용 — 모듈이 처음 읽힐 때 한 번만 받아 둔다 (원래 모듈 상수였던 것과 같은 참조).
 const LIVES = liveApi.lives();
@@ -126,6 +130,27 @@ function Channel({ liveId }: { liveId: string }) {
   const chatShown = chatVisible || !online;
   const hideChat = online ? () => setChatVisible(false) : undefined;
 
+  // 다른 라이브 목록 — 넓은 화면은 방송 정보 아래(왼쪽 칸), 좁은 화면은 채팅 아래에 같은 내용을 그린다.
+  // 좁은 화면에서 왼쪽 칸에 두면 채팅이 맨 아래로 밀려 방송을 보며 채팅하기 어렵다.
+  const othersSection = (
+    <div className="mt-8">
+      <div className="text-sm font-bold text-slate-700 dark:text-slate-200 mb-3">다른 라이브 둘러보기</div>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {others.map((o) => (
+          <button key={o.id} onClick={() => navigate(`/live/${o.id}`)} className="text-left group">
+            <div className={`relative aspect-video rounded-lg overflow-hidden bg-gradient-to-br ${o.hue}`}>
+              <span className="absolute top-1.5 left-1.5 flex items-center gap-1 bg-red-600 text-white text-[9px] font-bold px-1.5 py-0.5 rounded"><span className="w-1 h-1 rounded-full bg-white" />LIVE</span>
+              <span className="absolute bottom-1.5 right-1.5 bg-black/60 text-white text-[9px] px-1.5 py-0.5 rounded tabular-nums">{formatViewers(o.viewers)}</span>
+              <div className="absolute inset-0 ring-0 group-hover:ring-2 ring-blue-500/70 rounded-lg transition-all" />
+            </div>
+            <div className="text-xs font-semibold mt-1.5 truncate group-hover:text-blue-500">{o.title}</div>
+            <div className="text-[11px] text-slate-500 truncate">{o.creator}</div>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+
   return (
     <ViewerShell active="live" hideChrome={theaterOn} title={live.creator}>
       <div className={`${theaterOn ? 'p-0' : 'max-w-[1600px] mx-auto p-4 lg:p-6'}`}>
@@ -135,11 +160,13 @@ function Channel({ liveId }: { liveId: string }) {
           </button>
         )}
 
-        <div className={`flex ${theaterOn ? 'h-screen' : ''} gap-0 lg:gap-5 flex-col lg:flex-row`}>
-          {/* ===== 좌측: 플레이어 + 정보 ===== */}
-          <div className="flex-1 min-w-0 flex flex-col">
+        <div className={`flex ${theaterOn ? 'h-screen' : ''} gap-0 xl:gap-5 flex-col xl:flex-row`}>
+          {/* ===== 좌측: 플레이어 + 정보 =====
+              @container: 방송 정보의 제목 · 버튼 줄을 화면 폭이 아니라 이 칸의 폭으로 나눈다.
+              1280px에서는 옆 채팅 때문에 이 칸이 616px뿐이라 버튼 줄(약 580px) 옆의 제목이 한 글자씩 쌓였다 → 칸이 768px(@3xl)보다 좁으면 제목 아래로 버튼을 내린다. */}
+          <div className="@container flex-1 min-w-0 flex flex-col">
             {online ? (
-              <div ref={playerRef} className={`relative bg-black overflow-hidden group/player ${theaterOn ? 'flex-1' : 'aspect-video rounded-xl'}`}>
+              <div ref={playerRef} className={`relative bg-black overflow-hidden group/player ${theaterOn ? 'flex-1' : 'aspect-video -mx-4 sm:mx-0 sm:rounded-xl'}`}>
                 {/* 영상 영역 */}
                 <div className={`absolute inset-0 bg-gradient-to-br ${live.hue} ${status === 'suspended' ? 'opacity-40' : ''}`} />
                 <div className="absolute inset-0 flex items-center justify-center">
@@ -188,11 +215,12 @@ function Channel({ liveId }: { liveId: string }) {
                 {/* 일시중단 오버레이 — 재생 유지 + 안내 (④-4-3) */}
                 {status === 'suspended' && (
                   <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                    <div className="bg-black/70 text-white rounded-xl px-6 py-5 text-center max-w-sm">
-                      <WifiOff size={28} className="mx-auto mb-2 text-amber-400" />
+                    {/* 휴대폰 너비에서는 플레이어 높이가 200px 남짓이라 여백을 줄이고 설명 한 줄을 뺀다 (sm 이상은 그대로) */}
+                    <div className="bg-black/70 text-white rounded-xl px-4 py-3 sm:px-6 sm:py-5 mx-3 sm:mx-0 text-center max-w-sm">
+                      <WifiOff size={28} className="mx-auto mb-1 sm:mb-2 text-amber-400" />
                       <div className="font-bold">일시적으로 연결이 끊겼습니다</div>
-                      <div className="text-xs opacity-80 mt-1">크리에이터의 재접속을 기다리고 있어요 · 채팅은 계속 이용할 수 있습니다</div>
-                      <div className="mt-3 h-1.5 rounded-full bg-white/20 overflow-hidden"><div className="h-full bg-amber-400 transition-all" style={{ width: `${(reconnectLeft / 90) * 100}%` }} /></div>
+                      <div className="hidden sm:block text-xs opacity-80 mt-1">크리에이터의 재접속을 기다리고 있어요 · 채팅은 계속 이용할 수 있습니다</div>
+                      <div className="mt-2 sm:mt-3 h-1.5 rounded-full bg-white/20 overflow-hidden"><div className="h-full bg-amber-400 transition-all" style={{ width: `${(reconnectLeft / 90) * 100}%` }} /></div>
                       <div className="text-[11px] opacity-70 mt-1 tabular-nums">재접속 대기 {reconnectLeft}초</div>
                     </div>
                   </div>
@@ -246,7 +274,8 @@ function Channel({ liveId }: { liveId: string }) {
               </div>
             ) : (
               /* ===== 오프라인 ===== */
-              <div className={`relative overflow-hidden bg-slate-900 text-white ${theaterOn ? 'flex-1' : 'aspect-video rounded-xl'} flex items-center justify-center`}>
+              /* 휴대폰 너비에서는 16:9 칸에 안내가 다 안 들어가 잘리므로 높이를 내용에 맞춘다 (sm 이상은 16:9 그대로) */
+              <div className={`relative overflow-hidden bg-slate-900 text-white ${theaterOn ? 'flex-1' : '-mx-4 py-8 sm:mx-0 sm:py-0 sm:aspect-video sm:rounded-xl'} flex items-center justify-center`}>
                 <div className={`absolute inset-0 bg-gradient-to-br ${live.hue} opacity-20 grayscale`} />
                 <div className="relative text-center px-6 max-w-md">
                   <div className="w-16 h-16 rounded-full bg-slate-800 border-2 border-slate-700 mx-auto flex items-center justify-center text-lg font-bold mb-3">{live.creator.slice(0, 2)}</div>
@@ -268,7 +297,7 @@ function Channel({ liveId }: { liveId: string }) {
             {/* ===== 방송 정보 ===== */}
             {!theaterOn && (
               <div className="mt-4">
-                <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
+                <div className="flex flex-col @3xl:flex-row @3xl:items-start justify-between gap-4">
                   <div className="flex items-start gap-3 min-w-0">
                     <div className="w-12 h-12 rounded-full bg-slate-900 text-white shrink-0 flex items-center justify-center font-bold border-2 border-purple-500 shadow-[0_0_12px_rgba(168,85,247,0.4)]">{live.creator.slice(0, 2)}</div>
                     <div className="min-w-0">
@@ -333,7 +362,7 @@ function Channel({ liveId }: { liveId: string }) {
                 )}
 
                 {/* 데모 상태 전환 */}
-                <div className="mt-4 flex items-center gap-2 text-[11px] text-slate-400">
+                <div className="mt-4 flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
                   <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-bold">데모</span> 방송 상태 전환:
                   {(['live', 'suspended', 'offline'] as LiveStatus[]).map((s) => (
                     <button key={s} onClick={() => setStatus(s)} className={`px-2 py-0.5 rounded ${status === s ? 'bg-slate-800 dark:bg-white text-white dark:text-slate-900' : 'hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
@@ -342,30 +371,16 @@ function Channel({ liveId }: { liveId: string }) {
                   ))}
                 </div>
 
-                {/* 다른 라이브 */}
-                <div className="mt-8">
-                  <div className="text-sm font-bold text-slate-700 dark:text-slate-200 mb-3">다른 라이브 둘러보기</div>
-                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                    {others.map((o) => (
-                      <button key={o.id} onClick={() => navigate(`/live/${o.id}`)} className="text-left group">
-                        <div className={`relative aspect-video rounded-lg overflow-hidden bg-gradient-to-br ${o.hue}`}>
-                          <span className="absolute top-1.5 left-1.5 flex items-center gap-1 bg-red-600 text-white text-[9px] font-bold px-1.5 py-0.5 rounded"><span className="w-1 h-1 rounded-full bg-white" />LIVE</span>
-                          <span className="absolute bottom-1.5 right-1.5 bg-black/60 text-white text-[9px] px-1.5 py-0.5 rounded tabular-nums">{formatViewers(o.viewers)}</span>
-                          <div className="absolute inset-0 ring-0 group-hover:ring-2 ring-blue-500/70 rounded-lg transition-all" />
-                        </div>
-                        <div className="text-xs font-semibold mt-1.5 truncate group-hover:text-blue-500">{o.title}</div>
-                        <div className="text-[11px] text-slate-500 truncate">{o.creator}</div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                {/* 다른 라이브 — 채팅이 옆에 있는 넓은 화면(xl 이상)에서만 여기. 좁은 화면에서는 채팅 아래에 그린다 (othersSection) */}
+                <div className="hidden xl:block">{othersSection}</div>
               </div>
             )}
           </div>
 
           {/* ===== 우측: 채팅 ===== */}
           {chatShown && (
-            <aside className={`w-full lg:w-[340px] shrink-0 flex flex-col overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#1a1d24] ${theaterOn ? 'h-screen border-y-0 border-r-0' : 'rounded-xl mt-4 lg:mt-0 h-[620px] lg:h-[calc(100vh-140px)] lg:sticky lg:top-0'}`}>
+            // 극장 모드도 xl 미만에서는 채팅이 아래로 가므로, 화면을 다 차지하지 않게 높이를 45%로 하고 위쪽 테두리만 둔다 (xl 이상은 그대로)
+            <aside className={`w-full xl:w-[340px] shrink-0 flex flex-col overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#1a1d24] ${theaterOn ? 'h-[45vh] xl:h-screen border-x-0 border-b-0 xl:border-y-0 xl:border-l xl:border-r-0' : 'rounded-xl mt-4 xl:mt-0 h-[620px] xl:h-[calc(100vh-140px)] xl:sticky xl:top-0'}`}>
               {!isToon ? (
                 <>
                   <div className="flex items-center justify-between px-3 py-2.5 border-b border-slate-200 dark:border-slate-800">
@@ -381,10 +396,11 @@ function Channel({ liveId }: { liveId: string }) {
                   </div>
                 </>
               ) : (
-                <LiveChat onHide={hideChat} />
+                <LiveChat onHide={hideChat} broadcast={status} />
               )}
             </aside>
           )}
+          {!theaterOn && <div className="xl:hidden">{othersSection}</div>}
         </div>
       </div>
 

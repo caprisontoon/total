@@ -1,6 +1,8 @@
 // 크리에이터 페이지(/creator) — 도네이터가 보는 크리에이터 후원 페이지(사이드바 프로필 + 후원 폼 + 채널 영상).
 // 로그인 사용자·잔액·채널 정보·영상 목록은 서버 데이터라 creatorApi(src/api/creator.ts)에서 받는다.
 // 후원 탭 목록·푸터 문구는 화면 설정값이라 이 파일에 둔다. 다크모드는 이 화면 안에서만 켜고 끈다(최상위 div의 'dark').
+// 좁은 화면(결정 11-1): 시청 화면(ViewerShell)과 같이 1024px 미만에서는 사이드바를 햄버거로 여는 서랍으로 바꾸고,
+// 헤더 · 후원 폼을 휴대폰 너비(360px)까지 줄인다. 1280px 이상 모양은 그대로다.
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { 
@@ -10,6 +12,7 @@ import {
   Gamepad2, Eye, ThumbsUp, Clock, X, ExternalLink
 } from 'lucide-react';
 import { Logo } from './Logo';
+import { useMobileDrawer, drawerAsideCls, DrawerOverlay } from './ViewerShell';
 import { creatorApi } from './api/creator';
 import type { CreatorVideo } from './api/creator';
 import { useDarkMode } from './theme';
@@ -28,6 +31,7 @@ export default function CreatorPage() {
   const [activeTab, setActiveTab] = useState('텍스트');
   const [showVideos, setShowVideos] = useState(false);
   const [selectedVideo, setSelectedVideo] = useState<CreatorVideo | null>(null);
+  const drawer = useMobileDrawer();
 
   // 영상 창이 열려 있을 때 Esc로 닫는다.
   useEffect(() => {
@@ -52,10 +56,15 @@ export default function CreatorPage() {
   // 다크에서 글자색을 따로 정하지 않은 글(헤더 '크리에이터 님' 등)이 검정으로 남아 배경에 묻혔다 → 다크일 때만 기본 글자색을 밝게 둔다
   return (
     <div className={`min-h-screen flex ${isDarkMode ? 'dark bg-[#181a20]' : 'bg-white'} dark:text-slate-200`}>
-      {/* Sidebar */}
-      <aside className="w-64 border-r border-slate-200 dark:border-slate-800 flex flex-col bg-white dark:bg-[#181a20] shrink-0 h-screen sticky top-0 overflow-y-auto custom-scrollbar">
+      {/* Sidebar — lg 미만은 서랍 (ViewerShell useMobileDrawer 주석 참고). lg 이상은 예전처럼 화면 높이로 붙어 있는다(sticky) */}
+      <DrawerOverlay open={drawer.open} onClose={drawer.close} />
+      <aside id="creator-sidebar" aria-label="메뉴" className={`w-64 border-r border-slate-200 dark:border-slate-800 flex flex-col bg-white dark:bg-[#181a20] shrink-0 h-screen overflow-y-auto custom-scrollbar ${drawerAsideCls(drawer.open, 'lg:sticky lg:bottom-auto')}`}>
         <div className="p-4 flex items-center gap-2">
-          <Menu size={24} className="text-slate-600 dark:text-slate-300" />
+          {/* 넓은 화면에서는 예전처럼 장식용 아이콘, 서랍일 때는 같은 자리에 닫기 버튼 */}
+          <Menu size={24} className="hidden lg:block text-slate-600 dark:text-slate-300" />
+          <button ref={drawer.closeRef} onClick={drawer.close} aria-label="메뉴 닫기" className="lg:hidden -m-1 p-1 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+            <X size={24} />
+          </button>
           <button 
             onClick={() => navigate('/dashboard')}
             className="hover:opacity-80 transition-opacity"
@@ -185,20 +194,29 @@ export default function CreatorPage() {
 
       {/* Main Content */}
       <main className="flex-1 flex flex-col h-screen overflow-hidden bg-white dark:bg-[#181a20]">
-        {/* Header */}
-        <header className="h-24 border-b border-slate-200 dark:border-slate-800 px-8 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-4">
-            <div className="w-16 h-16 rounded-full bg-slate-900 flex items-center justify-center overflow-hidden border-2 border-purple-500 shadow-[0_0_15px_rgba(168,85,247,0.5)]">
-              <div className="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-br from-blue-400 to-purple-500">
+        {/* Header
+            좁은 화면 규칙 (1280px 이상은 예전 그대로):
+            - 휴대폰 너비(640px 미만): 두 줄 — 윗줄 햄버거 · 채널 정보, 아랫줄 버튼들. 한 줄에 다 넣으면 채널 이름이 몇 글자만 남는다.
+            - 소개 글은 한 줄로 자르고 '더보기'는 줄바꿈하지 않는다 (좁아지면 '더 보 기'처럼 세로로 쌓였다).
+            - 칭호 · 받은후원내역(둘 다 목업 버튼)은 1280px 미만에서 숨긴다. 1024~1279px은 사이드바가 남아 본문이 768px뿐이라 들어갈 자리가 없다.
+            - '크리에이터 님' 글자는 768px 미만에서 숨기고 아바타만 둔다. */}
+        <header className="min-h-24 sm:h-24 border-b border-slate-200 dark:border-slate-800 px-4 py-3 sm:py-0 sm:px-8 flex flex-wrap sm:flex-nowrap items-center justify-between gap-y-3 shrink-0">
+          <div className="flex items-center gap-3 sm:gap-4 min-w-0 w-full sm:w-auto">
+            <button ref={drawer.openerRef} onClick={drawer.openDrawer} aria-label="메뉴 열기" aria-expanded={drawer.open} aria-controls="creator-sidebar"
+              className="lg:hidden -ml-2 p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0">
+              <Menu size={22} />
+            </button>
+            <div className="w-12 h-12 sm:w-16 sm:h-16 shrink-0 rounded-full bg-slate-900 flex items-center justify-center overflow-hidden border-2 border-purple-500 shadow-[0_0_15px_rgba(168,85,247,0.5)]">
+              <div className="text-xl sm:text-2xl font-black text-transparent bg-clip-text bg-gradient-to-br from-blue-400 to-purple-500">
                 YM
               </div>
             </div>
-            <div>
-              <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
+            <div className="min-w-0">
+              <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 {CHANNEL.name}
               </h1>
               <p className="text-sm text-slate-500 dark:text-slate-400 flex items-center gap-2 mt-1">
-                {CHANNEL.intro}<button className="text-slate-700 dark:text-slate-300 font-medium">더보기</button>
+                <span className="truncate">{CHANNEL.intro}</span><button className="shrink-0 whitespace-nowrap text-slate-700 dark:text-slate-300 font-medium">더보기</button>
               </p>
               <div className="flex items-center gap-2 mt-2">
                 <button 
@@ -211,8 +229,8 @@ export default function CreatorPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button onClick={() => navigate(`/live/${CHANNEL.id}`)} className="flex items-center gap-2 px-4 py-2 bg-red-600 hover:bg-red-700 rounded-lg text-sm font-bold text-white transition-colors">
+          <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
+            <button onClick={() => navigate(`/live/${CHANNEL.id}`)} className="flex items-center gap-2 px-4 py-2 bg-red-600 hover:bg-red-700 rounded-lg text-sm font-bold text-white transition-colors whitespace-nowrap">
               <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
               LIVE 시청
             </button>
@@ -223,19 +241,22 @@ export default function CreatorPage() {
             <button aria-label="메뉴" className="p-2 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
               <Menu size={16} />
             </button>
-            <button className="flex items-center gap-1 px-4 py-2 bg-slate-100 dark:bg-slate-800 rounded-lg text-sm font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors ml-2 whitespace-nowrap">
+            <button className="hidden xl:flex items-center gap-1 px-4 py-2 bg-slate-100 dark:bg-slate-800 rounded-lg text-sm font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors ml-2 whitespace-nowrap">
               칭호 <HelpCircle size={14} className="text-slate-400" />
             </button>
-            <button className="px-4 py-2 bg-slate-100 dark:bg-slate-800 rounded-lg text-sm font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors whitespace-nowrap">
+            <button className="hidden xl:block px-4 py-2 bg-slate-100 dark:bg-slate-800 rounded-lg text-sm font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors whitespace-nowrap">
               받은후원내역
             </button>
-            <div className="relative group ml-2">
+            {/* 휴대폰 아랫줄에서는 프로필을 오른쪽 끝으로 민다 (sm 이상은 예전 간격 ml-2) */}
+            <div className="relative group ml-auto sm:ml-2">
+              {/* 좁은 화면에서는 '크리에이터 님' 글자가 숨어 이름이 사라지므로 aria-label로 이름을 붙인다 */}
               <button 
+                aria-label="크리에이터 님"
                 className="flex items-center gap-2 hover:bg-slate-100 dark:hover:bg-slate-800 p-1.5 rounded-lg transition-colors"
               >
                 <div className="w-8 h-8 bg-gradient-to-br from-blue-500 to-purple-500 rounded-full shrink-0"></div>
-                <span className="text-sm font-medium hidden sm:block whitespace-nowrap">크리에이터 님</span>
-                <ChevronDown size={14} className="text-slate-400 hidden sm:block" />
+                <span className="text-sm font-medium hidden md:block whitespace-nowrap">크리에이터 님</span>
+                <ChevronDown size={14} className="text-slate-400 hidden md:block" />
               </button>
               
               {/* 프로필 메뉴 — 마우스 올림 또는 키보드 포커스(:focus-visible)로 열린다 */}
@@ -257,7 +278,7 @@ export default function CreatorPage() {
           </div>
         </header>
 
-        <div className="flex-1 overflow-y-auto p-8">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-8">
           <div className="max-w-4xl mx-auto">
             <div className="flex justify-end mb-4">
               <div className="flex items-center gap-2 bg-slate-100 dark:bg-slate-800 px-3 py-1.5 rounded-full">
@@ -328,11 +349,13 @@ export default function CreatorPage() {
               </div>
             )}
 
-            {/* Form Content */}
+            {/* Form Content
+                휴대폰 너비(640px 미만)에서는 이름표(w-24)를 입력칸 위로 올린다. 옆에 두면 입력칸이 70px 남짓만 남았다.
+                (sm 이상은 예전처럼 한 줄: flex-wrap이어도 한 줄에 다 들어가고, gap-x가 예전 gap-4와 같다) */}
             <div className="space-y-6">
-              <div className="flex items-center gap-4">
-                <label htmlFor="donate-name" className="w-24 text-sm font-bold text-slate-700 dark:text-slate-300 shrink-0">이름</label>
-                <div className="flex-1 relative">
+              <div className="flex flex-wrap sm:flex-nowrap items-center gap-x-4 gap-y-2">
+                <label htmlFor="donate-name" className="w-full sm:w-24 text-sm font-bold text-slate-700 dark:text-slate-300 shrink-0">이름</label>
+                <div className="flex-1 min-w-0 relative">
                   <input 
                     id="donate-name"
                     type="text" 
@@ -350,8 +373,8 @@ export default function CreatorPage() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-4">
-                <label htmlFor="donate-amount" className="w-24 text-sm font-bold text-slate-700 dark:text-slate-300 shrink-0">후원금액</label>
+              <div className="flex flex-wrap sm:flex-nowrap items-center gap-x-4 gap-y-2">
+                <label htmlFor="donate-amount" className="w-full sm:w-24 text-sm font-bold text-slate-700 dark:text-slate-300 shrink-0">후원금액</label>
                 <div className="flex-1 relative">
                   <input 
                     id="donate-amount"
@@ -362,8 +385,8 @@ export default function CreatorPage() {
                 </div>
               </div>
 
-              <div className="flex items-start gap-4">
-                <label htmlFor="donate-text" className="w-24 text-sm font-bold text-slate-700 dark:text-slate-300 shrink-0 pt-3">텍스트 내용</label>
+              <div className="flex flex-wrap sm:flex-nowrap items-start gap-x-4 gap-y-2">
+                <label htmlFor="donate-text" className="w-full sm:w-24 text-sm font-bold text-slate-700 dark:text-slate-300 shrink-0 sm:pt-3">텍스트 내용</label>
                 <div className="flex-1 relative">
                   <textarea 
                     id="donate-text"
@@ -374,8 +397,8 @@ export default function CreatorPage() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-4">
-                <label className="w-24 text-sm font-bold text-slate-700 dark:text-slate-300 shrink-0">보이스 선택</label>
+              <div className="flex flex-wrap sm:flex-nowrap items-center gap-x-4 gap-y-2">
+                <label className="w-full sm:w-24 text-sm font-bold text-slate-700 dark:text-slate-300 shrink-0">보이스 선택</label>
                 <div className="flex items-center gap-2">
                   <button className="flex items-center gap-2 px-4 py-2 border border-blue-500 rounded-full text-sm font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800">
                     <div className="w-5 h-5 rounded-full bg-orange-200 overflow-hidden">
@@ -389,9 +412,9 @@ export default function CreatorPage() {
                 </div>
               </div>
 
-              <div className="pt-8 flex justify-center border-b border-slate-200 dark:border-slate-700 pb-12">
+              <div className="pt-6 sm:pt-8 flex justify-center border-b border-slate-200 dark:border-slate-700 pb-8 sm:pb-12">
                 {/* [서버 연결] 실서버: POST /donations (이름·금액·내용·보이스) — 지금은 눌러도 아무 동작이 없다. 입력칸도 값을 모으지 않는다. */}
-                <button className="w-full max-w-md py-4 bg-[#2196f3] hover:bg-blue-600 text-white text-lg font-bold rounded-lg transition-colors shadow-lg shadow-blue-500/30">
+                <button className="w-full max-w-md py-4 bg-[#2196f3] hover:bg-blue-600 text-white text-base sm:text-lg font-bold rounded-lg transition-colors shadow-lg shadow-blue-500/30">
                   {CHANNEL.name}님에게 후원하기
                 </button>
               </div>

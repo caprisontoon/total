@@ -5,7 +5,7 @@ import {
   SystemMessage, DonationCard, ScrollAnchor, Gate, GradeSelect, Toast, portalRoot,
 } from './parts';
 import { ProfileCardModal, ReportModal, BlockListModal, PollEditorModal, CashModal } from './modals';
-import { liveApi } from '../api/live';
+import { liveApi, type LiveStatus } from '../api/live';
 import { GRADES, findUser } from './channels';
 import { useAutoScroll, useChatFeed, useSlowMode, nextId, SLOW_COOLDOWN } from './hooks';
 import { loadStickers, stickerMap } from './emotes';
@@ -22,7 +22,14 @@ const CHANNELS = liveApi.chatChannels();
 // [서버 연결] 실서버: GET /me + 채널별 뱃지(GET /chat/:channelId/me) — 지금은 '홍길동 · 구독 3' 고정 프로필이다
 const ME: ChatUser = { uid: 'me', nick: '홍길동', color: '#4655e6', badge: [{ c: 'sub', l: '구독 3' }] };
 
-export default function LiveChat({ onHide }: { onHide?: () => void }) {
+// broadcast: 보고 있는 채널의 방송 상태 (ChannelPage가 넘긴다, 사라진 기능 #25 복원 · 결정 9-2 1단계).
+//   - offline: 입력 · 이모티콘 · 후원 버튼을 잠그고 위쪽에 안내 띠를 띄운다. 방송이 없는데 채팅이 열려 있으면 보낸 말이 갈 곳이 없다.
+//   - suspended: 잠시 끊긴 것이라 채팅은 그대로 열어 두고 안내 띠만 띄운다 (플레이어의 '채팅은 계속 이용할 수 있습니다'와 맞춤).
+// [서버 연결] 실서버: 채팅 소켓이 보고 있는 채널의 방송 상태를 알려 주고, 오프라인이면 서버도 전송을 거부한다
+//   — 지금은 ChannelPage의 목업 상태(데모 전환 포함)로 입력만 잠근다. 메시지 목록(가짜 채팅)은 보고 있는 채널과 무관한
+//     목업 채널(나나양 등)이라 그대로 흐르게 둔다. 채널별 채팅은 실서버 연결 때 붙인다.
+export default function LiveChat({ onHide, broadcast = 'live' }: { onHide?: () => void; broadcast?: LiveStatus }) {
+  const offline = broadcast === 'offline';
   /* 설정 토글 7개 */
   const [cleanbot, setCleanbot] = useState(true);
   const [slow, setSlow] = useState(false);
@@ -106,7 +113,7 @@ export default function LiveChat({ onHide }: { onHide?: () => void }) {
   const refocusAfterCooldown = useRef(false);
   const send = () => {
     const text = input.trim();
-    if (!text || frozen || cooling) return;
+    if (!text || offline || frozen || cooling) return;
     pushJudged(chId, { uid: ME.uid, nick: ME.nick, color: ME.color, badge: ME.badge, text, mine: true });
     setInput('');
     setEmoteOpen(false);
@@ -181,6 +188,17 @@ export default function LiveChat({ onHide }: { onHide?: () => void }) {
       <ChatHeader streamer={channel.streamer} sub={channel.sub} viewers={state.viewers}
         popped={popped} onPopout={() => setPopped((v) => !v)} onHide={onHide} />
 
+      {offline && (
+        <p role="status" className="shrink-0 border-b border-chat-line bg-chat-panel-2 px-3 py-2 text-[12px] text-chat-ink-2">
+          방송이 꺼져 있어요. 방송이 시작되면 채팅할 수 있어요.
+        </p>
+      )}
+      {broadcast === 'suspended' && (
+        <p role="status" className="shrink-0 border-b border-amber-200 dark:border-amber-900/40 bg-amber-50 dark:bg-amber-900/20 px-3 py-2 text-[12px] text-amber-700 dark:text-amber-300">
+          연결이 잠시 끊겼어요. 끊긴 동안에도 채팅은 계속 이용할 수 있어요.
+        </p>
+      )}
+
       <ControlBar>
         <Toggle label="클린봇" on={cleanbot} onClick={() => setCleanbot((v) => !v)} />
         <Toggle label="저속모드" on={slow} onClick={() => setSlow((v) => !v)} />
@@ -234,7 +252,7 @@ export default function LiveChat({ onHide }: { onHide?: () => void }) {
       <div className="border-t border-chat-line p-2 shrink-0">
         {gateText && <Gate text={gateText} />}
 
-        {emoteOpen && (
+        {emoteOpen && !offline && (
           <div className="mb-2 grid grid-cols-7 gap-1 rounded-lg bg-chat-panel-2 p-2 max-h-40 overflow-y-auto">
             {stickers.length === 0
               ? <span className="col-span-7 py-3 text-center text-[11px] text-chat-ink-3">이모티콘 불러오는 중…</span>
@@ -248,17 +266,17 @@ export default function LiveChat({ onHide }: { onHide?: () => void }) {
         )}
 
         <div className="flex items-center gap-1">
-          <button title="이모티콘" onClick={() => setEmoteOpen((v) => !v)}
-            className={`shrink-0 rounded-md px-1.5 py-1 text-[15px] ${emoteOpen ? 'bg-chat-accent-soft' : 'hover:bg-chat-panel-2'}`}>😊</button>
-          <button title={`${channel.dono} 후원`} onClick={() => setCashOpen(true)}
-            className="shrink-0 rounded-md px-1.5 py-1 text-[15px] hover:bg-chat-panel-2">💰</button>
+          <button title="이모티콘" onClick={() => setEmoteOpen((v) => !v)} disabled={offline}
+            className={`shrink-0 rounded-md px-1.5 py-1 text-[15px] disabled:opacity-40 ${emoteOpen && !offline ? 'bg-chat-accent-soft' : 'hover:bg-chat-panel-2'}`}>😊</button>
+          <button title={`${channel.dono} 후원`} onClick={() => setCashOpen(true)} disabled={offline}
+            className="shrink-0 rounded-md px-1.5 py-1 text-[15px] hover:bg-chat-panel-2 disabled:opacity-40">💰</button>
           <input
             ref={inputRef} value={input} onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) send(); }}
-            maxLength={100} disabled={frozen || cooling} placeholder="채팅 입력 (c)" aria-label="채팅 입력"
+            maxLength={100} disabled={offline || frozen || cooling} placeholder={offline ? '방송 중에만 채팅할 수 있어요' : '채팅 입력 (c)'} aria-label="채팅 입력"
             className="min-w-0 flex-1 rounded-full border border-chat-line bg-chat-panel-2 px-3 py-1.5 text-[13px] text-chat-ink placeholder:text-chat-ink-3 focus:outline-none focus:border-chat-accent disabled:opacity-50" />
           <span className="shrink-0 w-11 text-right text-[10px] tabular-nums text-chat-ink-3">{input.length}/100</span>
-          <button onClick={send} disabled={frozen || cooling || !input.trim()}
+          <button onClick={send} disabled={offline || frozen || cooling || !input.trim()}
             className="shrink-0 rounded-md bg-chat-accent px-2.5 py-1.5 text-[12px] font-bold text-white hover:bg-chat-accent-2 disabled:opacity-40">보내기</button>
         </div>
 
