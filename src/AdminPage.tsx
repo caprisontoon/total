@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Search, ChevronDown, Settings, ArrowUp, Bell } from 'lucide-react';
 import { AD, Toast } from './admin/ui';
+import { useForceLight } from './theme';
 import {
   LiveMonitor, ChannelAdmin, SessionAdmin, ReportAdmin, ChatAdmin, CategoryAdmin,
   InfraDashboard, GridAdmin, PolicyAdmin, StatsAdmin, NoticeAdmin, AuditAdmin,
@@ -42,6 +43,8 @@ const SCREENS: Record<Key, React.ComponentType<{ notify: (m: string) => void }>>
 
 export default function AdminPage() {
   const navigate = useNavigate();
+  // 관리자 화면은 라이트 고정 — 다크로 둔 테마는 이 화면에 있는 동안만 잠시 끄고, 나가면 되돌린다 (src/theme.ts)
+  useForceLight();
   const [params, setParams] = useSearchParams();
   const raw = params.get('menu') as Key | null;
   // in 연산자는 프로토타입까지 봐서 ?menu=constructor · toString 같은 값이 통과해 화면이 깨졌다 → 자기 키만 인정한다

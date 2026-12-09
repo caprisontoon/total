@@ -12,6 +12,7 @@ import {
 import { Logo } from './Logo';
 import { creatorApi } from './api/creator';
 import type { CreatorVideo } from './api/creator';
+import { useDarkMode } from './theme';
 
 // 서버 데이터: 모듈을 불러올 때 한 번만 받아 둔다. videos는 예전에 컴포넌트 안에서 렌더마다 만들던 상수인데,
 // 선택한 영상은 내용 표시에만 쓰고 참조 비교를 하지 않으므로 밖으로 옮겨도 동작이 같다.
@@ -21,7 +22,9 @@ const videos = creatorApi.videos();
 
 export default function CreatorPage() {
   const navigate = useNavigate();
-  const [isDarkMode, setIsDarkMode] = useState(false);
+  // 테마는 모든 화면이 같이 쓰는 저장값(src/theme.ts). 여기서 바꾸면 다른 화면도 같이 바뀌고, 새로고침해도 남는다.
+  const [isDarkMode, setDarkMode] = useDarkMode();
+  const setIsDarkMode = (v: boolean) => setDarkMode(v);
   const [activeTab, setActiveTab] = useState('텍스트');
   const [showVideos, setShowVideos] = useState(false);
   const [selectedVideo, setSelectedVideo] = useState<CreatorVideo | null>(null);

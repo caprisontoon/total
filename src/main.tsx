@@ -4,6 +4,7 @@ import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
+import './theme'; // 첫 화면이 그려지기 전에 저장된 테마(.dark)를 <html>에 맞춰 둔다
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

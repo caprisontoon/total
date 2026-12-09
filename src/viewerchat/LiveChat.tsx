@@ -19,8 +19,8 @@ import type { ChatUser, Grade, Poll } from './types';
 // 채널 목록 — 모듈이 처음 읽힐 때 한 번만 받아 둔다 (원래 모듈 상수였던 것과 같은 참조).
 const CHANNELS = liveApi.chatChannels();
 
-// [서버 연결] 실서버: GET /me + 채널별 뱃지(GET /chat/:channelId/me) — 지금은 '김종윤 · 구독 3' 고정 프로필이다
-const ME: ChatUser = { uid: 'me', nick: '김종윤', color: '#4655e6', badge: [{ c: 'sub', l: '구독 3' }] };
+// [서버 연결] 실서버: GET /me + 채널별 뱃지(GET /chat/:channelId/me) — 지금은 '홍길동 · 구독 3' 고정 프로필이다
+const ME: ChatUser = { uid: 'me', nick: '홍길동', color: '#4655e6', badge: [{ c: 'sub', l: '구독 3' }] };
 
 export default function LiveChat({ onHide }: { onHide?: () => void }) {
   /* 설정 토글 7개 */

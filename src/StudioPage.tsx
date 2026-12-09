@@ -20,6 +20,7 @@ import {
   Heart, Zap, Gem, DollarSign, UserPlus, Sun, Moon, Menu, Check
 } from 'lucide-react';
 import { LogoMark } from './Logo';
+import { useDarkMode } from './theme';
 import { studioApi } from './api/studio';
 import type { WidgetLayout, Widget } from './api/studio';
 
@@ -155,16 +156,10 @@ const Select = ({ value, onChange, options }: any) => (
 
 export default function StudioPage() {
   const navigate = useNavigate();
-  // 다크모드: localStorage 'theme' 값을 따르고, 값이 없으면 OS 설정(prefers-color-scheme)을 따른다.
-  // 아래 effect가 document.documentElement에 'dark' 클래스를 붙이고 'theme'을 저장하므로,
-  // 이 화면에서 정한 테마가 같은 탭의 다른 화면(대시보드 등)에도 그대로 남는다.
-  // (크리에이터·시청 화면처럼 자체 다크 토글이 있는 화면에서는 이것이 섞여 보일 수 있다 — 어떻게 할지 기획 결정 대기)
-  const [isDarkMode, setIsDarkMode] = useState(() => {
-    if (typeof window !== 'undefined') {
-      return localStorage.getItem('theme') === 'dark' || (!('theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches);
-    }
-    return true;
-  });
+  // 다크모드: 모든 화면이 같이 쓰는 테마 저장값을 따른다 (src/theme.ts — 저장값이 없으면 OS 설정).
+  // 여기서 바꾸면 대시보드·크리에이터·시청 화면도 같이 바뀐다.
+  const [isDarkMode, setDarkMode] = useDarkMode();
+  const setIsDarkMode = (v: boolean) => setDarkMode(v);
 
   const [mobileMenuView, setMobileMenuView] = useState<'closed' | 'left' | 'right'>('closed');
   const [canvasMode, setCanvasMode] = useState<'pc' | 'mobile'>('pc');
@@ -192,15 +187,6 @@ export default function StudioPage() {
   const canvasWidth = canvasMode === 'pc' ? 1920 : 1080;
   const canvasHeight = canvasMode === 'pc' ? 1080 : 1920;
 
-  useEffect(() => {
-    if (isDarkMode) {
-      document.documentElement.classList.add('dark');
-      localStorage.setItem('theme', 'dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-      localStorage.setItem('theme', 'light');
-    }
-  }, [isDarkMode]);
 
   // 효과음 볼륨 슬라이더 값 — 옆의 % 표시가 슬라이더를 따라가도록 상태로 둔다 (목업이라 저장하지 않음).
   const [soundVolume, setSoundVolume] = useState(50);

@@ -8,7 +8,7 @@ import {
   LayoutDashboard, Settings, Monitor, Mic,
   Heart, Package, User, ChevronRight, ChevronLeft, Bell,
   Play, Copy, Image as ImageIcon, Type, Plus,
-  ChevronDown, ChevronUp, X, Search, Moon,
+  ChevronDown, ChevronUp, X, Search, Moon, Sun,
   Menu, Pencil, Check, Lock, CreditCard, HelpCircle, Radio, ShieldCheck, ExternalLink
 } from 'lucide-react';
 import BroadcastSettingsPage from './BroadcastSettingsPage';
@@ -16,6 +16,7 @@ import BroadcastAnalyticsPage from './BroadcastAnalyticsPage';
 import { Logo } from './Logo';
 import { studioApi } from './api/studio';
 import type { AlertPresetGroup } from './api/studio';
+import { useDarkMode } from './theme';
 
 // 서버 데이터: 통합 알림창 위젯 주소와 프리셋 그룹 초기값. 모듈을 불러올 때 한 번만 받아 둔다.
 const WIDGET_URLS = studioApi.widgetUrls();
@@ -108,6 +109,8 @@ const LayoutOption = ({ icon: Icon, active = false, label }: any) => (
 
 export default function DashboardPage() {
   const navigate = useNavigate();
+  // 헤더의 다크 모드 버튼 — 모든 화면이 같이 쓰는 테마(src/theme.ts)를 바꾼다
+  const [isDark, setDarkMode] = useDarkMode();
   const [isPreviewOpen, setIsPreviewOpen] = useState(true);
   const [isGroupModalOpen, setIsGroupModalOpen] = useState(false);
   const [isGroupDropdownOpen, setIsGroupDropdownOpen] = useState(false);
@@ -439,14 +442,14 @@ export default function DashboardPage() {
            </div>
            
            <div className="flex items-center gap-2 lg:gap-4 min-w-0">
-             {/* 검색·다크모드·알림 버튼은 목업이라 동작하지 않는다. 다크모드는 스튜디오(/)에서 <html>에 붙인 'dark' 클래스를 그대로 따른다. */}
+             {/* 검색·알림 버튼은 목업이라 동작하지 않는다. 다크 모드 버튼은 모든 화면이 같이 쓰는 테마를 바꾼다 (src/theme.ts). */}
              <div className="relative hidden md:block min-w-0">
                <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                <input type="text" placeholder="검색" aria-label="검색" className="pl-10 pr-4 py-2 bg-slate-100 dark:bg-slate-800 rounded-full text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 w-64 max-w-full transition-all" />
              </div>
              <div className="flex items-center gap-1 lg:gap-2 md:border-l border-slate-200 dark:border-slate-700 md:pl-4">
-               <button className="hidden sm:block p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full" aria-label="다크 모드">
-                 <Moon size={20} />
+               <button onClick={() => setDarkMode(!isDark)} aria-pressed={isDark} className="hidden sm:block p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full" aria-label="다크 모드" title={isDark ? '라이트 모드로 전환' : '다크 모드로 전환'}>
+                 {isDark ? <Sun size={20} /> : <Moon size={20} />}
                </button>
                <button className="p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full relative" aria-label="알림">
                  <Bell size={20} />

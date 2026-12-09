@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Menu, Search, Bell, ChevronDown, Home, Play, Star, Package, User, Trophy,
   Gamepad2, ShoppingBag, Headphones, Smartphone,
 } from 'lucide-react';
 import { Logo } from './Logo';
+import { useDarkMode } from './theme';
 
 // 시청자(도네이터) 측 공통 셸 — 후원 페이지(CreatorPage)와 같은 사이드바 톤을 유지한다.
 // hideChrome: 극장 모드 등에서 사이드바 · 상단 헤더를 숨기고 콘텐츠만 남긴다.
@@ -21,8 +22,9 @@ export default function ViewerShell({
   search?: string; onSearch?: (v: string) => void;
 }) {
   const navigate = useNavigate();
-  // 다크 테마는 이 셸의 state라 화면을 옮기면(/live ↔ /live/:id) 처음 값(라이트)으로 돌아간다.
-  const [isDarkMode, setIsDarkMode] = useState(false);
+  // 테마는 모든 화면이 같이 쓰는 저장값(src/theme.ts). 화면을 옮기거나(/live ↔ /live/:id) 새로고침해도 유지된다.
+  const [isDarkMode, setDarkMode] = useDarkMode();
+  const setIsDarkMode = (v: boolean) => setDarkMode(v);
 
   const navCls = (key: NavKey) =>
     `w-full flex items-center gap-3 px-3 py-2.5 text-sm font-bold rounded-lg transition-colors ${
@@ -45,19 +47,19 @@ export default function ViewerShell({
               </button>
             </div>
 
-            {/* [서버 연결] 실서버: GET /me(등급 · 닉네임 · 소셜 ID), GET /me/wallet(캐시 · 강냉이) — 지금은 '김종윤' 고정 텍스트를 보여준다 */}
+            {/* [서버 연결] 실서버: GET /me(등급 · 닉네임 · 소셜 ID), GET /me/wallet(캐시 · 강냉이) — 지금은 '홍길동' 고정 텍스트를 보여준다 */}
             <div className="px-4 py-2">
               <div className="flex items-center gap-3 mb-4">
                 <div className="w-10 h-10 rounded-full bg-gradient-to-br from-purple-500 to-blue-500 flex items-center justify-center text-white font-bold text-xs">LV.50</div>
                 <div>
                   <div className="text-xs text-slate-500 dark:text-slate-400">블랙 다이아</div>
-                  <div className="text-sm font-bold text-slate-800 dark:text-white">김종윤</div>
+                  <div className="text-sm font-bold text-slate-800 dark:text-white">홍길동</div>
                 </div>
               </div>
               <div className="bg-slate-50 dark:bg-slate-800/50 rounded-lg p-3 mb-4 text-xs space-y-2">
                 <div className="flex justify-between items-center">
                   <span className="text-slate-500">소셜 ID</span>
-                  <span className="text-slate-700 dark:text-slate-300 flex items-center gap-1"><span className="w-3 h-3 bg-purple-500 rounded-sm inline-block" />00loopi1@gmail.com</span>
+                  <span className="text-slate-700 dark:text-slate-300 flex items-center gap-1"><span className="w-3 h-3 bg-purple-500 rounded-sm inline-block" />tester@example.com</span>
                 </div>
                 <div className="flex justify-between items-center">
                   <span className="text-slate-500">투네이션 ID</span>

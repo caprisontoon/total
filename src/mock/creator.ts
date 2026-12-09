@@ -5,6 +5,7 @@
  */
 
 // 로그인한 사용자(사이드바 프로필). 금액은 화면에 보이는 그대로의 문자열이다.
+// 이름·소셜 ID는 실제 사람으로 오해받지 않도록 가짜 값(홍길동 · example.com)을 쓴다. 미리보기 주소를 외부에 보여 줄 수 있어서다.
 export interface CreatorUser {
   level: string;
   grade: string;
@@ -17,8 +18,8 @@ export interface CreatorUser {
 export const CREATOR_USER: CreatorUser = {
   level: 'LV.50',
   grade: '블랙 다이아',
-  name: '김종윤',
-  socialId: '00loopi1@gmail.com',
+  name: '홍길동',
+  socialId: 'tester@example.com',
   cash: '27,422,490',
   corn: '9,792,431',
 };
@@ -51,7 +52,7 @@ export interface CreatorVideo {
 export const CREATOR_VIDEOS: CreatorVideo[] = [
   {
     id: 1,
-    title: 'YM상사 비키니 방송 퓨리 하연이 샤빈 인민 영민',
+    title: 'YM상사 합동 방송 하이라이트 퓨리 하연이 샤빈 인민 영민',
     duration: '3:07:19',
     views: '3.7K',
     likes: '146',
@@ -61,7 +62,7 @@ export const CREATOR_VIDEOS: CreatorVideo[] = [
   },
   {
     id: 2,
-    title: '고하연 - 이쿠욧 챌린지 섹시함 미쳤다ㄷㄷㄷ',
+    title: '고하연 - 댄스 챌린지 반응 미쳤다ㄷㄷㄷ',
     duration: '0:37',
     views: '594',
     likes: '15',
@@ -91,7 +92,7 @@ export const CREATOR_VIDEOS: CreatorVideo[] = [
   },
   {
     id: 5,
-    title: 'YM상사 비키니 방송 퓨리 하연이 샤빈 인민 영민',
+    title: 'YM상사 합동 방송 하이라이트 퓨리 하연이 샤빈 인민 영민',
     duration: '5:02:41',
     views: '8.5K',
     likes: '218',
