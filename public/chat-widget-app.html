@@ -1151,6 +1151,8 @@ if (!['strong','soft','simple','auto'].includes(S.tn.style)) S.tn.style = 'stron
 if (S.layout.align === 'oneline') S.layout.align = 'wrap';
 // 금칙어는 별도 메뉴에서 관리: 테스트용 목업 목록과 ♡ 표시로 고정
 S.filter.words = DEFAULTS.filter.words.slice(); S.filter.wordMode = 'heart';   // 예전 '한 줄(잘림)' 옵션은 삭제됨
+// 숫자 칸 보정: 예전에 빈칸·0·음수(입력칸 최소값보다 작은 값)로 저장된 값은 기본값으로 (최대 줄 0이면 새 채팅이 바로 사라지고, 글자 크기 0이면 글자가 안 보임)
+[['layout','maxLines',3], ['font','size',12], ['fx','hideSec',5]].forEach(([g, k, min]) => { if (!(S[g][k] >= min)) S[g][k] = DEFAULTS[g][k]; });
 // [서버 연결] 실서버: 위젯 설정 저장 API(PUT)로 계정에 저장 — 지금은 바뀐 뒤 300ms 모아서 localStorage에만 저장한다
 let saveT;
 function save(){ clearTimeout(saveT); saveT = setTimeout(() => {
@@ -1665,12 +1667,15 @@ function bindControls(){
     const evt = (el.type === 'checkbox' || el.tagName === 'SELECT') ? 'change' : 'input';
     el.addEventListener(evt, () => {
       const v = el.type === 'checkbox' ? el.checked : (el.type === 'range' || el.type === 'number') ? Number(el.value) : el.value;
+      // 숫자 칸: 빈칸·최소값(min)보다 작은 값은 반영하지 않는다 (입력을 마치면 아래 change에서 저장된 값으로 되돌림)
+      if (el.type === 'number' && (el.value === '' || !Number.isFinite(v) || (el.min !== '' && v < Number(el.min)))) return;
       setPath(el.dataset.k, v); syncOutputs(); syncShows(); changed(el.dataset.k);
     });
+    if (el.type === 'number') el.addEventListener('change', () => { el.value = getPath(el.dataset.k); });
   });
   $$('.tags[data-k]').forEach(el => {
     const inp = $('input', el);
-    const add = () => { const v = inp.value.trim(); if (!v) return; const arr = getPath(el.dataset.k); if (!arr.includes(v)) arr.push(v); inp.value = ''; renderTags(el); changed(el.dataset.k); };
+    const add = () => { const v = inp.value.trim(); if (!v) return; const arr = getPath(el.dataset.k); if (!arr.some(n => n.toLowerCase() === v.toLowerCase())) arr.push(v); inp.value = ''; renderTags(el); changed(el.dataset.k); };
     inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); add(); } });
     $('[data-add]', el).addEventListener('click', add);
     el.addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (!b) return; getPath(el.dataset.k).splice(+b.dataset.i, 1); renderTags(el); changed(el.dataset.k); });
@@ -1766,12 +1771,12 @@ function sendTest(){
   const p = $('#tPlatform').value;
   const roles = $$('#tRoles input:checked').map(i => i.value);
   const u = { id:'test_' + p, nickname:$('#tNick').value.trim() || '테스터', roles, color: $('#tNoColor').checked ? null : $('#tColor').value,
-    subMonths: Number($('#tMonths').value) || null, toonationTier: $('#tTier').value || null };
+    subMonths: Math.max(0, Number($('#tMonths').value) || 0) || null, toonationTier: $('#tTier').value || null };   // 음수 개월은 없음으로
   const text = $('#tText').value;
   const kind = $('#tKind').value;
   let m;
   if (kind !== 'chat') {
-    m = mkTn(u, kind, Number($('#tAmount').value) || 0, text.trim(), readDetail(kind));
+    m = mkTn(u, kind, Math.max(0, Number($('#tAmount').value) || 0), text.trim(), readDetail(kind));   // 음수 금액은 0으로
   } else {
     if (!text.trim()) return;
     m = mk(p, u, 'chat', text);
@@ -1810,7 +1815,7 @@ function renderDetail(){
 }
 function readDetail(k){
   const d = {};
-  TN_KIND[k].fields.forEach(x => { const v = $('#td-' + x.key).value; d[x.key] = x.num ? (Number(v) || 0) : v; });
+  TN_KIND[k].fields.forEach(x => { const v = $('#td-' + x.key).value; d[x.key] = x.num ? Math.max(0, Number(v) || 0) : v; });
   return d;
 }
 
@@ -1859,6 +1864,7 @@ function syncRemoteScope(){
   rc.style.setProperty('--fs', (S.font.size * rcPct / 100) + 'px');
   rc.style.setProperty('--wfs', Math.round(S.font.size * .8 * rcPct / 100) + 'px');
   const xs = xEl('rcScope'); if (xs) { xs.className = rc.className; xs.style.cssText = rc.style.cssText; }
+  const xc = xEl('customCss'); if (xc) xc.textContent = $('#customCss').textContent;   // 창을 연 뒤 바꾼 커스텀 CSS도 새 창에 반영
 }
 function setRcSize(v){
   rcPct = Math.max(50, Math.min(200, v));
@@ -2037,11 +2043,11 @@ function init(){
     syncUI(); save(); applyAll();
   }));
 
-  // 연결/끊기/재연결은 연결 흉내(connectOne)만 바꾼다. 채팅 비우기는 지우지 않고 _cleared 표시만 한다 (필터 숨김 수는 그대로)
+  // 연결/끊기/재연결은 연결 흉내(connectOne)만 바꾼다. 채팅 비우기는 지우지 않고 _cleared 표시만 하고, 필터 숨김 수는 0으로 되돌린다
   $('#connectBtn').addEventListener('click', () => connectAll(false));
   $('#disconnectBtn').addEventListener('click', disconnectAll);
   $('#reconnectBtn').addEventListener('click', () => { PF_ORDER.forEach(p => { if (state.status[p] !== 'idle') connectOne(p); }); updateConn(); renderWidgets(); });
-  $('#clearBtn').addEventListener('click', () => { state.store.forEach(x => x._cleared = true); renderAll(); });
+  $('#clearBtn').addEventListener('click', () => { state.store.forEach(x => x._cleared = true); state.filtered = 0; $('#hiddenCount').textContent = '필터로 숨김 0'; renderAll(); });
   $('#pauseBtn').addEventListener('click', e => { state.paused = !state.paused; e.currentTarget.textContent = state.paused ? '다시 재생' : '일시정지'; });
 
   // 설정 초기화: 실수 방지로 3초 안에 두 번 눌러야 한다 (단독으로 열었을 때만 보이는 상단바 버튼)
@@ -2050,7 +2056,7 @@ function init(){
     const b = e.currentTarget;
     if (!resetArmed) { b.textContent = '한 번 더 누르면 초기화'; resetArmed = setTimeout(() => { b.textContent = '설정 초기화'; resetArmed = null; }, 3000); return; }
     clearTimeout(resetArmed); resetArmed = null; b.textContent = '설정 초기화';
-    S = clone(DEFAULTS); state.timerMode = S.timer.base; syncUI(); save(); applyAll();
+    S = clone(DEFAULTS); state.timerMode = S.timer.base; $('#bgMsg').textContent = 'PNG, JPG, WEBP, GIF'; syncUI(); save(); applyAll();   // 배경 이미지 파일 이름이 남지 않게 안내 문구도 되돌린다
   });
 
   $('#scope').addEventListener('click', selectFrom);
