@@ -1,14 +1,18 @@
 import React, { useState } from 'react';
 import {
   Radio, Home, Star, Compass, Gamepad2, User, Search, Bell, Coins, Wifi,
-  Users, Trophy, Crown, Heart, Gift, Target, HelpCircle, ListTodo, Palette, Box,
+  Users, Trophy, Crown, Gift, Target, HelpCircle, ListTodo, Palette, Box,
   Play, Volume2, Maximize, Settings as SettingsIcon, Plus, Send, Smile, ChevronLeft,
   MessageSquare, Sparkles, Coins as CoinsIcon,
 } from 'lucide-react';
+import { desktopApi } from './api/desktop';
+import type { Live } from './api/desktop';
 
 // 시청용 데스크탑 — 도우인 시청용 PC 앱을 분석해 투네이션에 맞춘 시청 프로그램 UI.
 // 도우인 라이브룸 구조 + 투네이션 강점(인터랙션 후원 퀵바 · 엑셀 랭킹판 · 멤버십/친밀도).
 // 실제 기능은 없으며 좌측 메뉴/라이브 카드를 클릭하면 화면이 전환됩니다.
+// 라이브 목록·채팅·랭킹·내 정보는 desktopApi(src/api/desktop.ts)에서 받고, 메뉴·필터·인터랙션 목록은 이 파일에 둔다.
+// 플랫폼·카테고리 필터와 정렬은 선택 표시만 바뀌고 목록을 거르지 않는다(목업).
 
 const ACCENT = '#18C9FF';
 
@@ -21,35 +25,18 @@ const NAV: { id: Nav; label: string; icon: any }[] = [
   { id: 'me', label: '마이', icon: User },
 ];
 
-type Live = { title: string; creator: string; viewers: number; platform: '투네이션' | '치지직' | '유튜브' | '트위치'; cat: string; excel?: boolean; hue: string };
-const LIVES: Live[] = [
-  { title: '엑셀 방송 | 오늘 목표 300만원 가보자!', creator: '별빛크루', viewers: 1204, platform: '투네이션', cat: '토크', excel: true, hue: 'from-fuchsia-600 to-indigo-700' },
-  { title: '롤 챌린저 랭크 올리기 🎮', creator: '게임왕TV', viewers: 892, platform: '치지직', cat: '게임', hue: 'from-emerald-600 to-teal-800' },
-  { title: '심야 감성 토크 & 사연', creator: '밤하늘', viewers: 455, platform: '투네이션', cat: '토크', excel: true, hue: 'from-sky-600 to-blue-800' },
-  { title: '발로란트 5인 파티 모집', creator: '타격감', viewers: 310, platform: '트위치', cat: '게임', hue: 'from-rose-600 to-pink-800' },
-  { title: '노래방송 신청곡 받아요 🎵', creator: '보컬여신', viewers: 678, platform: '투네이션', cat: '음악', hue: 'from-amber-500 to-orange-700' },
-  { title: '주식 리딩 실시간', creator: '차트마스터', viewers: 240, platform: '유튜브', cat: '금융', hue: 'from-lime-600 to-green-800' },
-  { title: '그림 커미션 작업방', creator: '아트린', viewers: 156, platform: '투네이션', cat: '아트', hue: 'from-violet-600 to-purple-800' },
-  { title: '먹방 | 매운거 챌린지 🔥', creator: '푸드파이터', viewers: 523, platform: '치지직', cat: '먹방', excel: true, hue: 'from-red-600 to-rose-800' },
-];
+// 서버 데이터: 모듈을 불러올 때 한 번만 받아 둔다.
+// LIVES는 같은 배열 참조를 계속 쓴다 — 라이브룸의 다중 시청 칸이 `LIVES[i] === live`로 지금 보는 방을 표시하기 때문.
+const LIVES: Live[] = desktopApi.lives();
+const ME = desktopApi.me();
 
 const PLATFORM_TABS = ['전체', '투네이션', '치지직', '유튜브', '트위치'];
 const CATS = ['전체', '게임', '토크', '음악', '먹방', '아트', '금융'];
 
-const CHAT = [
-  { u: '유저A', m: 'ㅋㅋㅋㅋ', c: '#38bdf8', badge: '' },
-  { u: '유저B', m: '오늘도 화이팅!', c: '#34d399', badge: '실버' },
-  { u: '유저C', m: '룰렛 5,000원 → "벌칙 3번" 당첨', c: '#fbbf24', badge: 'VIP', d: true },
-  { u: '유저D', m: '대박 ㄷㄷ', c: '#e879f9', badge: '골드' },
-  { u: '유저E', m: '목표까지 얼마 안남음', c: '#38bdf8', badge: '' },
-  { u: '유저F', m: 'ㅇㅈㅇㅈ', c: '#34d399', badge: '실버' },
-];
-const RANK = [
-  { r: 1, u: '유저C', amt: 82000, badge: 'VIP', bc: '#e879f9' },
-  { r: 2, u: '유저A', amt: 51000, badge: '골드', bc: '#fbbf24' },
-  { r: 3, u: '유저F', amt: 30000, badge: '실버', bc: '#cbd5e1' },
-  { r: 4, u: '유저K', amt: 18500, badge: '', bc: '' },
-];
+// [서버 연결] 실서버: 채팅·랭킹은 웹소켓으로 계속 갱신된다 — 지금은 고정 목록만 보여준다.
+const CHAT = desktopApi.chat();
+const RANK = desktopApi.rank();
+const MY_RANK = desktopApi.myRank();
 // 투네이션 인터랙션 후원 (퀵바)
 const INTERACTIONS = [
   { n: '룰렛', i: Target }, { n: '투표', i: HelpCircle }, { n: '퀘스트', i: ListTodo },
@@ -79,7 +66,7 @@ export default function WatchDesktopPage() {
         </div>
         <div className="flex items-center gap-4">
           <button className="relative text-slate-400 hover:text-white"><Bell size={17} /><span className="absolute -top-1 -right-1 bg-red-500 text-white text-[9px] rounded-full w-3.5 h-3.5 flex items-center justify-center">3</span></button>
-          <span className="flex items-center gap-1.5 text-[12px]" style={{ color: ACCENT }}><Coins size={14} /> 50,000</span>
+          <span className="flex items-center gap-1.5 text-[12px]" style={{ color: ACCENT }}><Coins size={14} /> {ME.cash}</span>
           <div className="w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-bold text-[#062631]" style={{ background: ACCENT }}>투</div>
           <div className="flex items-center gap-2 text-slate-500 ml-1"><span className="w-3 h-0.5 bg-slate-500" /><span className="w-2.5 h-2.5 border border-slate-500" /><span className="hover:text-red-400 cursor-pointer">✕</span></div>
         </div>
@@ -243,6 +230,7 @@ function LiveRoom({ live, onBack, onPick }: { live: Live; onBack: () => void; on
             ))}
           </div>
           <div className="p-2 border-t border-slate-800 flex items-center gap-2">
+            {/* [서버 연결] 실서버: 채팅 전송(웹소켓 / POST /lives/{id}/chat) — 지금은 입력해도 보내지지 않는다. */}
             <Smile size={16} className="text-slate-500" /><input placeholder="채팅 입력" className="flex-1 bg-black/30 rounded-full px-3 py-1.5 text-[12px] outline-none placeholder:text-slate-600" /><button style={{ color: ACCENT }}><Send size={16} /></button>
           </div>
         </div>
@@ -264,8 +252,9 @@ function LiveRoom({ live, onBack, onPick }: { live: Live; onBack: () => void; on
             ))}
           </div>
           <div className="mx-3 mb-3 mt-1 rounded-lg bg-white/5 p-2.5">
-            <div className="flex items-center justify-between text-[12px]"><span className="text-slate-400">내 순위</span><span className="font-semibold">7위 · 12,000원</span></div>
-            <div className="text-[11px] text-slate-500 mt-0.5 mb-2">6위까지 3,500원 남음</div>
+            <div className="flex items-center justify-between text-[12px]"><span className="text-slate-400">내 순위</span><span className="font-semibold">{MY_RANK.summary}</span></div>
+            <div className="text-[11px] text-slate-500 mt-0.5 mb-2">{MY_RANK.gap}</div>
+            {/* [서버 연결] 실서버: 후원 창 열기 → POST /donations — 지금은 눌러도 아무 동작이 없다. */}
             <button className="w-full py-1.5 rounded-lg text-[#062631] text-[12px] font-bold" style={{ background: ACCENT }}>후원하기</button>
           </div>
         </div>
@@ -300,6 +289,7 @@ function PlatformPill({ p }: { p: Live['platform'] }) {
 
 /* ---------------- Explore ---------------- */
 function ExploreView() {
+  // 카테고리 칸의 배경색은 라이브 목록 색을 돌려 쓰고, 'N개 라이브' 숫자는 순번으로 만든 가짜 값이다.
   const cats = CATS.slice(1).concat(['스포츠', '보이스', '코딩']);
   return (
     <div className="flex-1 overflow-y-auto p-6">
@@ -341,10 +331,10 @@ function MeView() {
     <div className="flex-1 overflow-y-auto p-6 max-w-2xl">
       <div className="flex items-center gap-4 mb-6">
         <div className="w-16 h-16 rounded-full flex items-center justify-center text-xl font-bold text-[#062631]" style={{ background: ACCENT }}>투</div>
-        <div><div className="text-lg font-bold text-white">투네이션 유저</div><div className="text-[12px] text-slate-500">@toon_user · 골드 등급 · 친밀도 Lv.12</div></div>
+        <div><div className="text-lg font-bold text-white">{ME.name}</div><div className="text-[12px] text-slate-500">{ME.handle} · {ME.grade} · {ME.intimacy}</div></div>
       </div>
       <div className="grid grid-cols-3 gap-3 mb-6">
-        {[{ l: '보유 캐시', v: '50,000', i: CoinsIcon }, { l: '이번달 후원', v: '128,000', i: Gift }, { l: '팔로잉', v: '24', i: Users }].map((s) => {
+        {[{ l: '보유 캐시', v: ME.cash, i: CoinsIcon }, { l: '이번달 후원', v: ME.monthlyDonation, i: Gift }, { l: '팔로잉', v: ME.following, i: Users }].map((s) => {
           const Icon = s.i;
           return <div key={s.l} className="rounded-xl bg-[#121319] border border-slate-800 p-4"><div className="flex items-center gap-1.5 text-[12px] text-slate-500 mb-1"><Icon size={13} /> {s.l}</div><div className="text-lg font-bold text-white tabular-nums">{s.v}</div></div>;
         })}

@@ -1,15 +1,25 @@
-import React, { useState } from 'react';
+// 크리에이터 스튜디오 대시보드 셸 — 왼쪽 사이드바 + 상단 헤더를 여러 메뉴 화면이 함께 쓴다.
+// 어떤 화면을 보여줄지는 state가 아니라 URL 경로로 정한다(activePage) → 새로고침해도 유지된다.
+// 통합 알림창(/dashboard) 화면은 이 파일 안에 있고, 방송 관리·설정·분석은 별도 컴포넌트, 채팅 위젯은 iframe이다.
+// 프리셋 그룹·위젯 주소 같은 서버 데이터는 studioApi(src/api/studio.ts)에서 받는다.
+import { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { 
-  LayoutDashboard, Settings, Monitor, Grid, Mic, Trophy, 
-  Heart, Package, User, ChevronRight, ChevronLeft, Bell, Volume2, 
-  Play, Copy, Image as ImageIcon, Type, Plus, MoreHorizontal,
-  ChevronDown, ChevronUp, X, Upload, Search, Moon, Sun, BellRing,
-  Pin, Menu, Pencil, Check, Lock, CreditCard, HelpCircle, Radio, ShieldCheck, ExternalLink
+  LayoutDashboard, Settings, Monitor, Mic,
+  Heart, Package, User, ChevronRight, ChevronLeft, Bell,
+  Play, Copy, Image as ImageIcon, Type, Plus,
+  ChevronDown, ChevronUp, X, Search, Moon,
+  Menu, Pencil, Check, Lock, CreditCard, HelpCircle, Radio, ShieldCheck, ExternalLink
 } from 'lucide-react';
 import BroadcastSettingsPage from './BroadcastSettingsPage';
 import BroadcastAnalyticsPage from './BroadcastAnalyticsPage';
 import { Logo } from './Logo';
+import { studioApi } from './api/studio';
+import type { AlertPresetGroup } from './api/studio';
+
+// 서버 데이터: 통합 알림창 위젯 주소와 프리셋 그룹 초기값. 모듈을 불러올 때 한 번만 받아 둔다.
+const WIDGET_URLS = studioApi.widgetUrls();
+const INITIAL_GROUPS = studioApi.alertPresetGroups();
 
 const SidebarMenuItem = ({ icon: Icon, label, active = false, hasSubmenu = false, isExpanded = false, isSubItem = false, onClick }: any) => (
   <button 
@@ -31,33 +41,6 @@ const SidebarMenuItem = ({ icon: Icon, label, active = false, hasSubmenu = false
     {hasSubmenu && (
       isExpanded ? <ChevronUp size={16} className="text-slate-400" /> : <ChevronDown size={16} className="text-slate-400" />
     )}
-  </button>
-);
-
-const MenuItem = ({ icon: Icon, label, active = false, hasSubmenu = false, onClick }: any) => (
-  <button 
-    onClick={onClick}
-    className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg transition-colors ${
-      active 
-        ? 'bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400' 
-        : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
-    }`}
-  >
-    <div className="flex items-center gap-3">
-      <Icon size={18} strokeWidth={2} />
-      <span className="text-sm font-medium">{label}</span>
-    </div>
-    {hasSubmenu && <ChevronRight size={16} className="opacity-50" />}
-  </button>
-);
-
-const Tab = ({ label, active = false }: any) => (
-  <button className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
-    active 
-      ? 'border-blue-500 text-blue-600 dark:text-blue-400' 
-      : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
-  }`}>
-    {label}
   </button>
 );
 
@@ -122,37 +105,13 @@ const LayoutOption = ({ icon: Icon, active = false, label }: any) => (
 
 export default function DashboardPage() {
   const navigate = useNavigate();
-  const [isDarkMode, setIsDarkMode] = useState(false); // Local state for dashboard demo
   const [isPreviewOpen, setIsPreviewOpen] = useState(true);
   const [isGroupModalOpen, setIsGroupModalOpen] = useState(false);
   const [isGroupDropdownOpen, setIsGroupDropdownOpen] = useState(false);
   
-  const [groups, setGroups] = useState([
-    {
-      id: 'g1',
-      name: '토크 방송',
-      presets: []
-    },
-    {
-      id: 'g2',
-      name: '게임 방송',
-      presets: []
-    },
-    {
-      id: 'g3',
-      name: '크루 후원 - A 그룹',
-      presets: [
-        { id: 'p1', label: '1번 프리셋', desc: '후원금액 1,000 cash 이상', isChecked: true },
-        { id: 'p2', label: '2번 프리셋', desc: '후원금액 10,000 cash 이상', isChecked: true },
-        { id: 'p3', label: '3번 프리셋', desc: '', isChecked: true },
-      ]
-    },
-    {
-      id: 'g4',
-      name: '크루 후원 - B 그룹',
-      presets: []
-    }
-  ]);
+  // [서버 연결] 실서버: GET /widgets/alertbox/preset-groups 로 받은 목록으로 시작 — 지금은 목업 목록.
+  // 그룹·프리셋 변경은 이 state만 바꾸고 원본 목업 배열은 건드리지 않는다(매번 새 배열을 만든다).
+  const [groups, setGroups] = useState<AlertPresetGroup[]>(INITIAL_GROUPS);
   const [selectedGroupId, setSelectedGroupId] = useState('g3');
   const [isEditingGroupName, setIsEditingGroupName] = useState(false);
   const [editingGroupName, setEditingGroupName] = useState('');
@@ -191,6 +150,8 @@ export default function DashboardPage() {
 
   const activeGroup = groups.find(g => g.id === selectedGroupId) || groups[0];
 
+  // [서버 연결] 프리셋 추가·삭제·조건 수정 — 실서버: POST·DELETE·PATCH /widgets/alertbox/preset-groups/{그룹}/presets
+  // — 지금은 화면 state만 바꾼다. 새 프리셋 이름은 'N번 프리셋'(N = 지금 개수 + 1)이라 삭제 후 추가하면 이름이 겹칠 수 있다.
   const handleAddPreset = () => {
     setGroups(prev => prev.map(g => {
       if (g.id === selectedGroupId) {
@@ -231,6 +192,7 @@ export default function DashboardPage() {
     }));
   };
 
+  // [서버 연결] 그룹 추가·삭제·이름 변경 — 실서버: POST·DELETE·PATCH /widgets/alertbox/preset-groups — 지금은 화면 state만 바꾼다.
   const handleAddGroup = () => {
     const newGroupId = `g${Date.now()}`;
     setGroups(prev => [
@@ -265,6 +227,8 @@ export default function DashboardPage() {
     setEditingGroupId(null);
   };
 
+  // [서버 연결] 실서버: 복사할 주소는 GET /widgets/alertbox/url 로 받은 위젯 주소 — 지금은 목업 주소를 클립보드에 복사만 한다.
+  // '복사됨' 표시는 2초 뒤 원래대로 돌아온다.
   const handleCopy = (url: string, type: string) => {
     navigator.clipboard.writeText(url);
     setCopiedUrl(type);
@@ -413,6 +377,7 @@ export default function DashboardPage() {
            </div>
            
            <div className="flex items-center gap-2 lg:gap-4">
+             {/* 검색·다크모드·알림 버튼은 목업이라 동작하지 않는다. 다크모드는 스튜디오(/)에서 <html>에 붙인 'dark' 클래스를 그대로 따른다. */}
              <div className="relative hidden md:block">
                <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                <input type="text" placeholder="검색" className="pl-10 pr-4 py-2 bg-slate-100 dark:bg-slate-800 rounded-full text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 w-64 transition-all" />
@@ -496,10 +461,10 @@ export default function DashboardPage() {
                    <div className="flex items-center gap-2">
                      <span className="text-xs font-bold text-slate-500 w-12 shrink-0 text-center">PC용</span>
                      <div className="flex-1 bg-slate-50 dark:bg-slate-800 rounded px-3 py-2 text-xs text-slate-600 dark:text-slate-300 font-mono truncate">
-                       https://toon.at/widget/alertbox/pc/a1b2c3d4e5f6
+                       {WIDGET_URLS.pc}
                      </div>
                      <button
-                       onClick={() => handleCopy('https://toon.at/widget/alertbox/pc/a1b2c3d4e5f6', 'pc')}
+                       onClick={() => handleCopy(WIDGET_URLS.pc, 'pc')}
                        className="px-3 py-2 bg-blue-50 hover:bg-blue-100 dark:bg-blue-500/10 dark:hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 rounded text-xs font-bold transition-colors flex items-center gap-1 shrink-0"
                      >
                        {copiedUrl === 'pc' ? <><Check size={14} /> 복사됨</> : <><Copy size={14} /> 복사</>}
@@ -509,10 +474,10 @@ export default function DashboardPage() {
                    <div className="flex items-center gap-2">
                      <span className="text-xs font-bold text-slate-500 w-12 shrink-0 text-center">모바일용</span>
                      <div className="flex-1 bg-slate-50 dark:bg-slate-800 rounded px-3 py-2 text-xs text-slate-600 dark:text-slate-300 font-mono truncate">
-                       https://toon.at/widget/alertbox/mobile/a1b2c3d4e5f6
+                       {WIDGET_URLS.mobile}
                      </div>
                      <button
-                       onClick={() => handleCopy('https://toon.at/widget/alertbox/mobile/a1b2c3d4e5f6', 'mobile')}
+                       onClick={() => handleCopy(WIDGET_URLS.mobile, 'mobile')}
                        className="px-3 py-2 bg-blue-50 hover:bg-blue-100 dark:bg-blue-500/10 dark:hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 rounded text-xs font-bold transition-colors flex items-center gap-1 shrink-0"
                      >
                        {copiedUrl === 'mobile' ? <><Check size={14} /> 복사됨</> : <><Copy size={14} /> 복사</>}
@@ -745,6 +710,7 @@ export default function DashboardPage() {
                        
                        <input type="text" defaultValue="테스트 입니다." className="w-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500" />
                        
+                       {/* [서버 연결] 실서버: POST /widgets/alertbox/test (테스트 알림 발송) — 지금은 눌러도 아무 동작이 없다. */}
                        <button className="w-full py-2.5 bg-[#3b82f6] hover:bg-blue-600 text-white font-bold rounded-lg transition-colors mt-1">
                          후원 테스트
                        </button>
@@ -828,23 +794,4 @@ export default function DashboardPage() {
       )}
     </div>
   );
-}
-
-function MessageSquare({ size, className }: any) {
-  return (
-    <svg 
-      xmlns="http://www.w3.org/2000/svg" 
-      width={size} 
-      height={size} 
-      viewBox="0 0 24 24" 
-      fill="none" 
-      stroke="currentColor" 
-      strokeWidth="2" 
-      strokeLinecap="round" 
-      strokeLinejoin="round" 
-      className={className}
-    >
-      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-    </svg>
-  )
 }

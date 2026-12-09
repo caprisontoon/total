@@ -40,5 +40,3 @@ export function Logo({ className = '', markClassName = 'h-6 w-auto', wordClassNa
     </span>
   );
 }
-
-export default Logo;

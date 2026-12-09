@@ -3,14 +3,17 @@ import {
   Radio, Video, Bell, LayoutGrid, Trophy, Palette, Users, Grid3x3, Settings as SettingsIcon,
   Plus, Minus, ChevronUp, Lock, Trash2, Eye, Copy,
   Gamepad2, Camera, Image as ImageIcon, MessageSquare, Mic, Volume2, Music,
-  Gift, Target, Sliders, ListTodo, HelpCircle, Palette as PaletteIcon,
-  Play, Circle, Save, Wifi, Cpu, Activity, RefreshCw, Wand2, Crown, PiggyBank,
+  Gift, Target, Sliders, ListTodo, HelpCircle,
+  Circle, Save, Wifi, Cpu, Activity, RefreshCw, Wand2, Crown, PiggyBank,
   ArrowLeftRight, Power, QrCode, Box,
 } from 'lucide-react';
+import { desktopApi } from './api/desktop';
 
 // 방송용 데스크탑 — OBS / 스트림랩스 데스크탑을 분석해 투네이션에 맞춘 송출 프로그램 UI.
 // OBS 코어(장면·소스·믹서·스튜디오 모드·송출 상태) + 투네이션 강점(후원 이벤트·엑셀방송 랭킹·인터랙션·멀티 송출).
 // 실제 기능은 없으며 좌측 모듈/씬/소스를 클릭하면 화면이 전환됩니다.
+// 장면·송출 대상·후원 이벤트·랭킹 같은 데이터는 desktopApi(src/api/desktop.ts)에서 받고,
+// 아이콘이 들어간 목록(소스·믹서·위젯 등)과 송출 시간·통계 숫자 같은 고정 표시는 이 파일에 둔다.
 
 const ACCENT = '#18C9FF';
 
@@ -26,7 +29,9 @@ const RAIL: { id: Rail; label: string; icon: any }[] = [
   { id: 'settings', label: '설정', icon: SettingsIcon },
 ];
 
-const SCENES = ['🎮 게임 방송', '⏳ 잠시 후 시작', '💬 토크 / 캠', '🏁 방송 종료'];
+// 서버 데이터: 모듈을 불러올 때 한 번만 받아 둔다.
+const SCENES = desktopApi.scenes();
+// 소스·믹서는 아이콘이 들어 있어 화면에 둔다 (실제 프로그램에서는 방송 엔진의 장면 상태에서 온다).
 const SOURCES = [
   { name: '게임 캡처', icon: Gamepad2 },
   { name: '웹캠 (C920)', icon: Camera },
@@ -40,18 +45,12 @@ const MIXERS = [
   { name: '데스크탑', level: 48, icon: Volume2 },
   { name: '게임', level: 86, icon: Music },
 ];
-const PLATFORMS = [
-  { name: '투네이션', on: true, color: ACCENT, kbps: '6000' },
-  { name: '치지직', on: true, color: '#00FFA3', kbps: '6000' },
-  { name: '유튜브', on: true, color: '#FF4E45', kbps: '8000' },
-  { name: '트위치', on: false, color: '#9147FF', kbps: '—' },
-];
-const EVENTS = [
-  { u: '유저C', t: '룰렛 5,000원', d: '"벌칙 3번" 당첨', hot: true },
-  { u: '유저A', t: '미니후원 1,000원', d: '오늘도 화이팅!' },
-  { u: '유저P', t: '멤버십 가입', d: '골드 등급' },
-  { u: '유저K', t: '투표 참여 3,000원', d: '치킨에 투표' },
-];
+const PLATFORMS = desktopApi.platforms();
+// [서버 연결] 실서버: 웹소켓으로 새 후원 이벤트를 받아 위에 쌓는다 — 지금은 고정 목록만 보여준다.
+const EVENTS = desktopApi.events();
+const EXCEL_RANK = desktopApi.excelRank();
+const CREWS = desktopApi.crews();
+const STREAM_KEY = desktopApi.streamKey();
 const WIDGET_LIST = [
   { n: '통합 알림창', i: Bell }, { n: '채팅박스', i: MessageSquare }, { n: '후원 QR', i: QrCode },
   { n: '후원목표', i: Target }, { n: '후원누적', i: PiggyBank }, { n: '후원랭킹', i: Trophy },
@@ -248,6 +247,7 @@ function Editor({ scene, setScene, source, setSource, live, setLive, studio, set
           <span className={`flex items-center gap-1.5 font-semibold ${live ? 'text-red-400' : 'text-slate-500'}`}>
             <Circle size={9} className={live ? 'fill-red-500 text-red-500' : ''} /> {live ? '방송 중' : '대기'}
           </span>
+          {/* 송출 시간·아래 통계(kbps·드랍·CPU·fps)는 고정 표시다. 실제 프로그램에서는 방송 엔진 통계에서 온다. */}
           <span className="text-slate-300 tabular-nums">01:24:07</span>
           {/* multi-platform */}
           <div className="hidden md:flex items-center gap-2">
@@ -260,6 +260,7 @@ function Editor({ scene, setScene, source, setSource, live, setLive, studio, set
         </div>
         <div className="flex items-center gap-2">
           <Stat icon={Wifi} label="6000kbps" /><Stat icon={RefreshCw} label="드랍 0.0%" /><Stat icon={Cpu} label="CPU 22%" /><Stat icon={Activity} label="60fps" />
+          {/* [서버 연결] 실서버: 엔진 송출 시작·종료 + POST /broadcast/start · /broadcast/stop — 지금은 live 표시만 바꾼다. */}
           <button onClick={() => setLive(!live)} className="flex items-center gap-1.5 px-4 py-1.5 rounded-md text-[12px] font-bold text-white transition-colors ml-2" style={{ background: live ? '#dc2626' : ACCENT, color: live ? '#fff' : '#062631' }}>
             <Power size={13} /> {live ? '방송 종료' : '방송 시작'}
           </button>
@@ -334,11 +335,7 @@ function AlertsView() {
 }
 
 function ExcelView() {
-  const rows = [
-    { r: 1, u: '유저C', amt: 820000, badge: 'VIP' }, { r: 2, u: '유저A', amt: 510000, badge: '골드' },
-    { r: 3, u: '유저F', amt: 300000, badge: '실버' }, { r: 4, u: '유저K', amt: 185000, badge: '' },
-    { r: 5, u: '유저P', amt: 120000, badge: '' },
-  ];
+  const rows = EXCEL_RANK;
   return (
     <Shell title="엑셀방송 관리" subtitle="후원 순위표를 플랫폼이 자동 집계 · 노출 · 제어 (투네이션 고유 강점)">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -396,7 +393,7 @@ function CrewView() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="rounded-xl border border-slate-800 bg-[#0f1217] p-4">
           <div className="flex items-center gap-2 text-[13px] font-semibold mb-3"><Users size={15} style={{ color: ACCENT }} /> 크루 후원 현황</div>
-          {['별빛크루 · 1,240만', '달빛길드 · 980만', '새벽크루 · 620만'].map((c, i) => (
+          {CREWS.map((c, i) => (
             <div key={c} className="flex items-center gap-2 py-1.5 text-[13px]"><span className="w-5 font-bold" style={{ color: i === 0 ? '#fbbf24' : '#64748b' }}>{i + 1}</span><span className="flex-1">{c.split(' · ')[0]}</span><span className="text-slate-400 tabular-nums">{c.split(' · ')[1]}</span></div>
           ))}
         </div>
@@ -441,7 +438,7 @@ function SettingsView() {
         </div>
         <div className="flex-1 space-y-4 max-w-lg">
           <Field label="송출 서버"><Select options={['rtmp://live.toonation.com/app', '자동 (권장)']} /></Field>
-          <Field label="스트림 키"><input type="password" defaultValue="tn_live_a1b2c3d4" className="bg-[#0f1217] border border-slate-700 rounded px-3 py-1.5 text-[13px] flex-1" /><button className="ml-2 text-[12px] px-2 py-1 rounded bg-white/5 hover:bg-white/10 flex items-center gap-1"><Copy size={12} /> 복사</button></Field>
+          <Field label="스트림 키"><input type="password" defaultValue={STREAM_KEY} className="bg-[#0f1217] border border-slate-700 rounded px-3 py-1.5 text-[13px] flex-1" /><button className="ml-2 text-[12px] px-2 py-1 rounded bg-white/5 hover:bg-white/10 flex items-center gap-1"><Copy size={12} /> 복사</button></Field>
           <Field label="비트레이트"><Select options={['6000 kbps', '8000 kbps', '4500 kbps']} /></Field>
           <Field label="인코더"><Select options={['NVENC H.264 (하드웨어)', 'x264 (소프트웨어)']} /></Field>
           <Field label="해상도 · FPS"><Select options={['1920×1080 · 60fps', '1280×720 · 60fps']} /></Field>

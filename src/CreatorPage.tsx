@@ -1,82 +1,30 @@
-import React, { useState } from 'react';
+// 크리에이터 페이지(/creator) — 도네이터가 보는 크리에이터 후원 페이지(사이드바 프로필 + 후원 폼 + 채널 영상).
+// 로그인 사용자·잔액·채널 정보·영상 목록은 서버 데이터라 creatorApi(src/api/creator.ts)에서 받는다.
+// 후원 탭 목록·푸터 문구는 화면 설정값이라 이 파일에 둔다. 다크모드는 이 화면 안에서만 켜고 끈다(최상위 div의 'dark').
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { 
-  Menu, Search, Bell, Moon, Sun, ChevronDown, ChevronRight, 
+  Menu, ChevronDown,
   Home, Star, Package, User, Trophy, ShoppingBag, Headphones,
-  LogOut, Heart, HelpCircle, Smartphone, Play, Image as ImageIcon,
-  Gift, Box, Gamepad2, Mic, Eye, ThumbsUp, Clock, X, ExternalLink
+  Heart, HelpCircle, Smartphone, Play,
+  Gamepad2, Eye, ThumbsUp, Clock, X, ExternalLink
 } from 'lucide-react';
 import { Logo } from './Logo';
+import { creatorApi } from './api/creator';
+import type { CreatorVideo } from './api/creator';
+
+// 서버 데이터: 모듈을 불러올 때 한 번만 받아 둔다. videos는 예전에 컴포넌트 안에서 렌더마다 만들던 상수인데,
+// 선택한 영상은 내용 표시에만 쓰고 참조 비교를 하지 않으므로 밖으로 옮겨도 동작이 같다.
+const ME = creatorApi.me();
+const CHANNEL = creatorApi.channel();
+const videos = creatorApi.videos();
 
 export default function CreatorPage() {
   const navigate = useNavigate();
   const [isDarkMode, setIsDarkMode] = useState(false);
   const [activeTab, setActiveTab] = useState('텍스트');
   const [showVideos, setShowVideos] = useState(false);
-  const [selectedVideo, setSelectedVideo] = useState<any>(null);
-
-  const videos = [
-    {
-      id: 1,
-      title: 'YM상사 비키니 방송 퓨리 하연이 샤빈 인민 영민',
-      duration: '3:07:19',
-      views: '3.7K',
-      likes: '146',
-      date: '오늘',
-      thumbnail: 'https://picsum.photos/seed/video1/400/225',
-      description: '🔥 YM상사 드디어 오픈합니다 🔥 3월 3일 화요일 오후 5시 엑셀 방송의 새로운 판이 시작됩니다 기다리셨던 분들 많으시죠 그동안 준비 많이 했고 멤버 한 명 한 명 신중하게 구성했습니다 이번 YM상사는 ✔ 실력 있는 멤버 라인업 ✔ 매력 있는 캐릭터 조합 ✔ 제대로 준비한 콘텐츠 구성 ✔ 텐션 터지는 엑셀 방송 ✔ 시청자 참여형 재미 요소 단순한 엑셀이 아니라 "판을 만드는 엑셀"로 가보겠습니다 각 멤버들의 ...'
-    },
-    {
-      id: 2,
-      title: '고하연 - 이쿠욧 챌린지 섹시함 미쳤다ㄷㄷㄷ',
-      duration: '0:37',
-      views: '594',
-      likes: '15',
-      date: '오늘',
-      thumbnail: 'https://picsum.photos/seed/video2/400/225',
-      description: '🔥 YM상사 드디어 오픈합니다 🔥 3월 3일 화요일 오후 5시 엑셀 방송의 새로운 판이 시작됩니다 기다리셨던 분들 많으시죠 그동안 준비 많이 했고 멤버 한 명 한 명 신중하게 구성했습니다 이번 YM상사는 ✔ 실력 있는 멤버 라인업 ✔ 매력 있는 캐릭터 조합 ✔ 제대로 준비한 콘텐츠 구성 ✔ 텐션 터지는 엑셀 방송 ✔ 시청자 참여형 재미 요소 단순한 엑셀이 아니라 "판을 만드는 엑셀"로 가보겠습니다 각 멤버들의 ...'
-    },
-    {
-      id: 3,
-      title: '꿀잼 200% 성대모사에 빵터진 영민 ㅋㅋㅋ',
-      duration: '1:23',
-      views: '1.2K',
-      likes: '14',
-      date: '오늘',
-      thumbnail: 'https://picsum.photos/seed/video3/400/225',
-      description: '🔥 YM상사 드디어 오픈합니다 🔥 3월 3일 화요일 오후 5시 엑셀 방송의 새로운 판이 시작됩니다 기다리셨던 분들 많으시죠 그동안 준비 많이 했고 멤버 한 명 한 명 신중하게 구성했습니다 이번 YM상사는 ✔ 실력 있는 멤버 라인업 ✔ 매력 있는 캐릭터 조합 ✔ 제대로 준비한 콘텐츠 구성 ✔ 텐션 터지는 엑셀 방송 ✔ 시청자 참여형 재미 요소 단순한 엑셀이 아니라 "판을 만드는 엑셀"로 가보겠습니다 각 멤버들의 ...'
-    },
-    {
-      id: 4,
-      title: '퓨리 - 공주들아 챌린지 너무 이쁘다ㄷㄷㄷ',
-      duration: '0:35',
-      views: '865',
-      likes: '32',
-      date: '오늘',
-      thumbnail: 'https://picsum.photos/seed/video4/400/225',
-      description: '🔥 YM상사 드디어 오픈합니다 🔥 3월 3일 화요일 오후 5시 엑셀 방송의 새로운 판이 시작됩니다 기다리셨던 분들 많으시죠 그동안 준비 많이 했고 멤버 한 명 한 명 신중하게 구성했습니다 이번 YM상사는 ✔ 실력 있는 멤버 라인업 ✔ 매력 있는 캐릭터 조합 ✔ 제대로 준비한 콘텐츠 구성 ✔ 텐션 터지는 엑셀 방송 ✔ 시청자 참여형 재미 요소 단순한 엑셀이 아니라 "판을 만드는 엑셀"로 가보겠습니다 각 멤버들의 ...'
-    },
-    {
-      id: 5,
-      title: 'YM상사 비키니 방송 퓨리 하연이 샤빈 인민 영민',
-      duration: '5:02:41',
-      views: '8.5K',
-      likes: '218',
-      date: '오늘',
-      thumbnail: 'https://picsum.photos/seed/video5/400/225',
-      description: '🔥 YM상사 드디어 오픈합니다 🔥 3월 3일 화요일 오후 5시 엑셀 방송의 새로운 판이 시작됩니다 기다리셨던 분들 많으시죠 그동안 준비 많이 했고 멤버 한 명 한 명 신중하게 구성했습니다 이번 YM상사는 ✔ 실력 있는 멤버 라인업 ✔ 매력 있는 캐릭터 조합 ✔ 제대로 준비한 콘텐츠 구성 ✔ 텐션 터지는 엑셀 방송 ✔ 시청자 참여형 재미 요소 단순한 엑셀이 아니라 "판을 만드는 엑셀"로 가보겠습니다 각 멤버들의 ...'
-    },
-    {
-      id: 6,
-      title: 'WOP 춤 챌린지 - 영민 #영민 #YM상사 #댄스',
-      duration: '0:24',
-      views: '2.1K',
-      likes: '21',
-      date: '어제',
-      thumbnail: 'https://picsum.photos/seed/video6/400/225',
-      description: '🔥 YM상사 드디어 오픈합니다 🔥 3월 3일 화요일 오후 5시 엑셀 방송의 새로운 판이 시작됩니다 기다리셨던 분들 많으시죠 그동안 준비 많이 했고 멤버 한 명 한 명 신중하게 구성했습니다 이번 YM상사는 ✔ 실력 있는 멤버 라인업 ✔ 매력 있는 캐릭터 조합 ✔ 제대로 준비한 콘텐츠 구성 ✔ 텐션 터지는 엑셀 방송 ✔ 시청자 참여형 재미 요소 단순한 엑셀이 아니라 "판을 만드는 엑셀"로 가보겠습니다 각 멤버들의 ...'
-    }
-  ];
+  const [selectedVideo, setSelectedVideo] = useState<CreatorVideo | null>(null);
 
   const tabs = [
     { id: '텍스트', label: '텍스트' },
@@ -107,11 +55,11 @@ export default function CreatorPage() {
         <div className="px-4 py-2">
           <div className="flex items-center gap-3 mb-4">
             <div className="w-10 h-10 rounded-full bg-gradient-to-br from-purple-500 to-blue-500 flex items-center justify-center text-white font-bold text-xs">
-              LV.50
+              {ME.level}
             </div>
             <div>
-              <div className="text-xs text-slate-500 dark:text-slate-400">블랙 다이아</div>
-              <div className="text-sm font-bold text-slate-800 dark:text-white">김종윤</div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">{ME.grade}</div>
+              <div className="text-sm font-bold text-slate-800 dark:text-white">{ME.name}</div>
             </div>
           </div>
 
@@ -120,13 +68,14 @@ export default function CreatorPage() {
               <span className="text-slate-500">소셜 ID</span>
               <span className="text-slate-700 dark:text-slate-300 flex items-center gap-1">
                 <span className="w-3 h-3 bg-purple-500 rounded-sm inline-block"></span>
-                00loopi1@gmail.com
+                {ME.socialId}
               </span>
             </div>
             <div className="flex justify-between items-center">
               <span className="text-slate-500">투네이션 ID</span>
               <span className="text-blue-500 hover:underline cursor-pointer">투네이션 ID 연결</span>
             </div>
+            {/* [서버 연결] 실서버: POST /auth/logout — 지금은 눌러도 아무 동작이 없다. */}
             <button className="w-full py-1.5 mt-2 border border-slate-200 dark:border-slate-700 rounded bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors">
               로그아웃
             </button>
@@ -135,15 +84,16 @@ export default function CreatorPage() {
           <div className="space-y-2 mb-4">
             <div className="flex justify-between items-center">
               <span className="text-sm text-slate-600 dark:text-slate-400">캐시</span>
-              <span className="text-sm font-bold text-slate-800 dark:text-white">27,422,490</span>
+              <span className="text-sm font-bold text-slate-800 dark:text-white">{ME.cash}</span>
             </div>
             <div className="flex justify-between items-center">
               <span className="text-sm text-slate-600 dark:text-slate-400">강냉이</span>
-              <span className="text-sm font-bold text-slate-800 dark:text-white">9,792,431</span>
+              <span className="text-sm font-bold text-slate-800 dark:text-white">{ME.corn}</span>
             </div>
           </div>
 
           <div className="space-y-2 mb-6">
+            {/* [서버 연결] 실서버: 결제 페이지 이동 / POST /payments (캐시 충전) — 지금은 눌러도 아무 동작이 없다. */}
             <button className="w-full py-2.5 bg-blue-500 hover:bg-blue-600 text-white font-bold rounded-lg transition-colors">
               캐시 충전
             </button>
@@ -229,10 +179,10 @@ export default function CreatorPage() {
             </div>
             <div>
               <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                YM상사
+                {CHANNEL.name}
               </h1>
               <p className="text-sm text-slate-500 dark:text-slate-400 flex items-center gap-2 mt-1">
-                제 방송을 시청해주셔서 감사합니다. ...<button className="text-slate-700 dark:text-slate-300 font-medium">더보기</button>
+                {CHANNEL.intro}<button className="text-slate-700 dark:text-slate-300 font-medium">더보기</button>
               </p>
               <div className="flex items-center gap-2 mt-2">
                 <button 
@@ -246,7 +196,7 @@ export default function CreatorPage() {
           </div>
 
           <div className="flex items-center gap-2">
-            <button onClick={() => navigate('/live/ym')} className="flex items-center gap-2 px-4 py-2 bg-red-600 hover:bg-red-700 rounded-lg text-sm font-bold text-white transition-colors">
+            <button onClick={() => navigate(`/live/${CHANNEL.id}`)} className="flex items-center gap-2 px-4 py-2 bg-red-600 hover:bg-red-700 rounded-lg text-sm font-bold text-white transition-colors">
               <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
               LIVE 시청
             </button>
@@ -364,7 +314,7 @@ export default function CreatorPage() {
                 <div className="flex-1 relative">
                   <input 
                     type="text" 
-                    defaultValue="김종윤"
+                    defaultValue={ME.name}
                     className="w-full px-4 py-2.5 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
                   />
                   <span className="absolute right-4 top-1/2 -translate-y-1/2 text-sm text-slate-400">17</span>
@@ -415,8 +365,9 @@ export default function CreatorPage() {
               </div>
 
               <div className="pt-8 flex justify-center border-b border-slate-200 dark:border-slate-700 pb-12">
+                {/* [서버 연결] 실서버: POST /donations (이름·금액·내용·보이스) — 지금은 눌러도 아무 동작이 없다. 입력칸도 값을 모으지 않는다. */}
                 <button className="w-full max-w-md py-4 bg-[#2196f3] hover:bg-blue-600 text-white text-lg font-bold rounded-lg transition-colors shadow-lg shadow-blue-500/30">
-                  YM상사님에게 후원하기
+                  {CHANNEL.name}님에게 후원하기
                 </button>
               </div>
             </div>

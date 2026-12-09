@@ -3,46 +3,27 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// 전체 화면 위젯 스튜디오(/) — 통합 알림창과 위젯들을 PC(1920x1080)·모바일(1080x1920) 캔버스에 배치하고 설정하는 화면.
+// 저장된 위젯 배치·기본 프리셋·위젯 주소 같은 서버 데이터는 studioApi(src/api/studio.ts)에서 받는다.
+// 알림 종류·위젯 메뉴처럼 아이콘이 들어간 목록은 화면 설정값이라 이 파일에 둔다.
+// 저장·URL 복사·프리셋 편집은 지금 화면 상태만 바꾼다 → `[서버 연결]` 주석 참고.
+
 import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { 
   Layout, Layers, Plus, Settings, Play, Save, Monitor, Smartphone,
-  Type, Image as ImageIcon, Volume2, Move, ChevronDown, 
+  Type, Image as ImageIcon, Volume2, ChevronDown, 
   ChevronRight, ChevronLeft, Trash2, Copy, Eye, EyeOff, MousePointer2,
-  AlignLeft, AlignCenter, AlignRight, Bold, Italic, Underline,
+  AlignLeft, AlignCenter, AlignRight,
   Video, Mic, Gift, Target, ListTodo, HelpCircle, Music, Palette,
   Box, Gamepad2, GripVertical, BellRing, LayoutGrid, MessageSquare, QrCode, PiggyBank, Bell, Coins, Trophy, Users, Star, Package, Edit2,
   Heart, Zap, Gem, DollarSign, UserPlus, Sun, Moon, Menu, Check
 } from 'lucide-react';
 import { LogoMark } from './Logo';
+import { studioApi } from './api/studio';
+import type { WidgetLayout, Widget } from './api/studio';
 
-// --- Types ---
-type WidgetType = string;
-
-interface WidgetLayout {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  visible: boolean;
-}
-
-interface Widget {
-  id: string;
-  type: WidgetType;
-  name: string;
-  pc: WidgetLayout;
-  mobile: WidgetLayout;
-  settings: any;
-}
-
-interface Preset {
-  id: string;
-  name: string;
-  widgets: Widget[];
-}
-
-// --- Mock Data & Config ---
+// --- 화면 설정값 (아이콘이 들어간 메뉴 목록) ---
 const DONATION_ALERTS = [
   { id: 'text-alert', name: '텍스트 후원 알림', icon: Type, desc: '텍스트로 후원 메시지를 받으며 도네이터와 소통할 수 있습니다.' },
   { id: 'game-alert', name: '게임 후원', icon: Gamepad2, desc: '도네이터가 직접 크리에이터에게 게임 아이템을 선물 할 수 있습니다.' },
@@ -106,86 +87,10 @@ const WIDGETS_MENU = [
   { id: 'crew', name: '크루 후원', icon: Users },
 ];
 
-const DEFAULT_TEXT_PRESET = {
-  id: 'p-1',
-  minAmount: 1000,
-  layout: 'img-top',
-  animationIn: 'Fade In',
-  animationOut: 'Fade Out',
-  template: '{닉네임}님이 {금액}원을 후원해 주셨어요!',
-  duration: 5,
-  fontFamily: 'Pretendard',
-  fontSize: 36,
-  fontColor: '#ffffff',
-  highlightColor: '#18C9FF'
-};
-
-const INITIAL_WIDGETS: Widget[] = [
-  {
-    id: 'w-1',
-    type: 'integrated-alert',
-    name: '통합 알림창',
-    pc: {
-      x: (1920 - 640) / 2,
-      y: (1080 - 360) / 2,
-      width: 640,
-      height: 360,
-      visible: false,
-    },
-    mobile: {
-      x: (1080 - 640) / 2,
-      y: (1920 - 360) / 2,
-      width: 640,
-      height: 360,
-      visible: false,
-    },
-    settings: {
-      activeAlertTab: 'text-alert',
-      textAlert: {
-        presetGroups: [
-          {
-            id: 'g-1',
-            name: '기본 프리셋 그룹',
-            presets: [DEFAULT_TEXT_PRESET]
-          }
-        ],
-        activeGroupId: 'g-1',
-        editingPresetId: 'p-1'
-      },
-      signatureAlert: {
-        presetGroups: [
-          {
-            id: 'g-2',
-            name: '기본 프리셋 그룹',
-            presets: [{ ...DEFAULT_TEXT_PRESET, id: 'p-2' }]
-          }
-        ],
-        activeGroupId: 'g-2',
-        editingPresetId: 'p-2'
-      }
-    }
-  },
-  ...WIDGETS_MENU.map((w, i) => ({
-    id: `w-${i+2}`,
-    type: w.id,
-    name: w.name,
-    pc: {
-      x: (1920 - 300) / 2,
-      y: (1080 - 300) / 2,
-      width: 300,
-      height: 300,
-      visible: false,
-    },
-    mobile: {
-      x: (1080 - 300) / 2,
-      y: (1920 - 300) / 2,
-      width: 300,
-      height: 300,
-      visible: false,
-    },
-    settings: {}
-  }))
-];
+// 서버 데이터: 기본 프리셋과 저장된 위젯 배치. 모듈을 불러올 때 한 번만 받아 둔다 (예전 모듈 상수와 같은 시점·같은 값).
+const DEFAULT_TEXT_PRESET = studioApi.defaultTextPreset();
+const INITIAL_WIDGETS: Widget[] = studioApi.initialWidgets(WIDGETS_MENU);
+const WIDGET_URLS = studioApi.widgetUrls();
 
 // --- Components ---
 
@@ -240,6 +145,9 @@ const Select = ({ value, onChange, options }: any) => (
 
 export default function StudioPage() {
   const navigate = useNavigate();
+  // 다크모드: localStorage 'theme' 값을 따르고, 값이 없으면 OS 설정(prefers-color-scheme)을 따른다.
+  // 아래 effect가 document.documentElement에 'dark' 클래스를 붙이고 'theme'을 저장하므로,
+  // 이 화면에서 정한 테마가 같은 탭의 다른 화면(대시보드 등)에도 그대로 남는다.
   const [isDarkMode, setIsDarkMode] = useState(() => {
     if (typeof window !== 'undefined') {
       return localStorage.getItem('theme') === 'dark' || (!('theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches);
@@ -251,6 +159,8 @@ export default function StudioPage() {
   const [canvasMode, setCanvasMode] = useState<'pc' | 'mobile'>('pc');
   const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
 
+  // [서버 연결] 실서버: 복사할 주소는 GET /widgets/alertbox/url 로 받은 위젯 주소 — 지금은 목업 주소를 클립보드에 복사만 한다.
+  // '복사됨' 표시는 2초 뒤 원래대로 돌아온다.
   const handleCopy = (url: string, type: string) => {
     navigator.clipboard.writeText(url);
     setCopiedUrl(type);
@@ -279,6 +189,7 @@ export default function StudioPage() {
 
   const selectedWidget = widgets.find(w => w.id === selectedId);
 
+  // [서버 연결] 실서버: PUT /studio/widgets (위젯 배치·알림 프리셋 전체 저장) — 지금은 알림창만 띄우고 아무것도 저장하지 않는다.
   const saveCurrentPreset = () => {
     alert('저장되었습니다.');
   };
@@ -318,6 +229,9 @@ export default function StudioPage() {
     e.dataTransfer.dropEffect = 'move';
   };
 
+  // 레이어 순서 바꾸기: 끌어온 위젯을 놓은 위젯의 자리로 옮긴다.
+  // 배열을 뒤집었다 다시 뒤집지만 결과는 뒤집지 않고 옮긴 것과 같다 (레이어 목록은 widgets 순서 그대로 그린다).
+  // 캔버스는 배열 뒤쪽 위젯일수록 zIndex가 커서 위에 그려진다.
   const handleDrop = (e: React.DragEvent, targetId: string) => {
     e.preventDefault();
     if (!draggedWidgetId || draggedWidgetId === targetId) return;
@@ -337,6 +251,8 @@ export default function StudioPage() {
     setDraggedWidgetId(null);
   };
 
+  // 캔버스 위 위젯 끌기(이동)와 모서리 손잡이(크기 조절). 화면에 보이는 크기와 실제 해상도(1920x1080 등)의
+  // 비율(scaleX·scaleY)로 마우스 이동량을 캔버스 좌표로 바꾼다. 크기는 최소 20px.
   const handleMouseDown = (e: React.MouseEvent, id: string, handle?: string) => {
     e.stopPropagation();
     setSelectedId(id);
@@ -406,6 +322,8 @@ export default function StudioPage() {
     document.addEventListener('mouseup', handleMouseUp);
   };
 
+  // 통합 알림창에서 텍스트·시그니처 후원 탭만 프리셋 그룹(테마) + 금액 구간을 쓴다.
+  // 그 외 탭·위젯은 settings 자체를 편집 대상으로 쓴다 (editingPreset이 selectedWidget.settings로 떨어짐).
   const isIntegratedAlert = selectedWidget?.type === 'integrated-alert';
   const activeAlertTab = isIntegratedAlert ? selectedWidget?.settings.activeAlertTab : null;
   const isPresetSupportedTab = isIntegratedAlert && (activeAlertTab === 'text-alert' || activeAlertTab === 'signature-alert');
@@ -441,6 +359,8 @@ export default function StudioPage() {
     }
   };
 
+  // [서버 연결] 프리셋 그룹(테마) 추가·삭제·복사·이름 변경 — 실서버: POST·DELETE·PATCH /widgets/alertbox/preset-groups
+  // (또는 '저장하기'에서 한꺼번에) — 지금은 화면 상태만 바꾼다. 새 id는 Date.now()로 만든다.
   const handleAddGroup = () => {
     if (!selectedWidget || !isPresetSupportedTab || !currentAlertSettings) return;
     const newGroupId = `g-${Date.now()}`;
@@ -517,6 +437,8 @@ export default function StudioPage() {
     }
   };
 
+  // [서버 연결] 금액 구간(프리셋) 추가·삭제 — 실서버: POST·DELETE /widgets/alertbox/presets (또는 '저장하기'에서 한꺼번에)
+  // — 지금은 화면 상태만 바꾼다. 새 구간은 지금 편집 중인 구간을 복사해 최소 금액만 1,000 올린다.
   const handleAddPreset = () => {
     if (!selectedWidget || !isPresetSupportedTab || !activeGroup || !currentAlertSettings) return;
     const newPresetId = `p-${Date.now()}`;
@@ -570,6 +492,7 @@ export default function StudioPage() {
     }
   };
 
+  // 캔버스 미리보기에 쓸 설정: 선택된 위젯이면 편집 중인 금액 구간, 아니면 그룹의 첫 구간을 보여준다.
   const getWidgetPreviewSettings = (widget: Widget, isSelected: boolean) => {
     if (widget.type === 'integrated-alert') {
       const tab = widget.settings.activeAlertTab;
@@ -659,10 +582,10 @@ export default function StudioPage() {
               <div className="flex items-center gap-2">
                 <span className="text-xs font-bold text-slate-500 w-12 shrink-0 text-center">PC용</span>
                 <div className="flex-1 bg-slate-50 dark:bg-slate-800 rounded px-3 py-2 text-xs text-slate-600 dark:text-slate-300 font-mono truncate">
-                  https://toon.at/widget/alertbox/pc/a1b2c3d4e5f6
+                  {WIDGET_URLS.pc}
                 </div>
                 <button
-                  onClick={() => handleCopy('https://toon.at/widget/alertbox/pc/a1b2c3d4e5f6', 'pc')}
+                  onClick={() => handleCopy(WIDGET_URLS.pc, 'pc')}
                   className="px-3 py-2 bg-blue-50 hover:bg-blue-100 dark:bg-blue-500/10 dark:hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 rounded text-xs font-bold transition-colors flex items-center gap-1 shrink-0"
                 >
                   {copiedUrl === 'pc' ? <><Check size={14} /> 복사됨</> : <><Copy size={14} /> 복사</>}
@@ -672,10 +595,10 @@ export default function StudioPage() {
               <div className="flex items-center gap-2">
                 <span className="text-xs font-bold text-slate-500 w-12 shrink-0 text-center">모바일용</span>
                 <div className="flex-1 bg-slate-50 dark:bg-slate-800 rounded px-3 py-2 text-xs text-slate-600 dark:text-slate-300 font-mono truncate">
-                  https://toon.at/widget/alertbox/mobile/a1b2c3d4e5f6
+                  {WIDGET_URLS.mobile}
                 </div>
                 <button
-                  onClick={() => handleCopy('https://toon.at/widget/alertbox/mobile/a1b2c3d4e5f6', 'mobile')}
+                  onClick={() => handleCopy(WIDGET_URLS.mobile, 'mobile')}
                   className="px-3 py-2 bg-blue-50 hover:bg-blue-100 dark:bg-blue-500/10 dark:hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 rounded text-xs font-bold transition-colors flex items-center gap-1 shrink-0"
                 >
                   {copiedUrl === 'mobile' ? <><Check size={14} /> 복사됨</> : <><Copy size={14} /> 복사</>}
@@ -1132,7 +1055,8 @@ export default function StudioPage() {
                 }}
                 onMouseDown={(e) => handleMouseDown(e, widget.id)}
               >
-                {/* Mock Content based on type */}
+                {/* 종류별 미리보기 내용. 주의: 통합 알림창 위젯의 type은 'integrated-alert'라 'text-alert' 분기는 지금 쓰이지 않는다
+                    (모든 위젯이 'OO 영역'으로 보임). 버그와 얽혀 있어 정리 단계에서는 그대로 둔다. */}
                 {widget.type === 'text-alert' && (
                   <>
                     <div className="w-16 h-16 bg-slate-100 dark:bg-slate-700 rounded-full mb-4 flex items-center justify-center">
