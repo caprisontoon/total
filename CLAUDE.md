@@ -24,7 +24,8 @@
 ## 기술 스택
 
 - React 19 + TypeScript + Vite 6, 라우팅은 `react-router-dom` (`src/App.tsx`)
-- 스타일: Tailwind CSS v4 (`@tailwindcss/vite`). 다크모드는 **`.dark` 클래스 전략**이다 (`src/index.css`의 `@custom-variant dark`). OS 다크모드(미디어쿼리)를 따르지 않는다.
+- 스타일: Tailwind CSS v4 (`@tailwindcss/vite`). 다크모드는 **`.dark` 클래스 전략**이다 (`src/index.css`의 `@custom-variant dark`). Tailwind `dark:`는 OS 다크모드(미디어쿼리)를 직접 따르지 않는다.
+  단, 스튜디오(`/`)는 `localStorage.theme` 저장값이 없으면 OS 설정을 보고 `<html>`에 `.dark`를 붙이고, 채팅 위젯 단독 화면도 OS 다크를 따른다(embed는 라이트 고정).
 - 아이콘: `lucide-react`
 - 배포: Vercel. `vercel.json`이 모든 경로를 `/`(SPA)로 rewrite한다. 단, `public/`에 실제로 있는 정적 파일은 rewrite보다 먼저 그대로 서빙된다.
   → `public/foo.html` 파일이 있으면 `/foo.html` 경로는 React 라우트로 갈 수 없다.
@@ -37,6 +38,7 @@ npm run dev       # 개발 서버 (포트 3000)
 npm run lint      # 타입 검사 (tsc --noEmit)
 npm run build     # 프로덕션 빌드 → dist/
 npx vite preview  # 빌드 결과 미리보기 (포트 4173)
+npm run test:e2e  # Playwright 회귀 테스트 (tests/e2e, BASE_URL 없으면 빌드 후 preview를 띄움)
 ```
 
 ## 구조
@@ -49,7 +51,7 @@ npx vite preview  # 빌드 결과 미리보기 (포트 4173)
 | `/broadcast-settings` | 라이브 방송 > 방송 설정 | `DashboardPage` → `src/BroadcastSettingsPage.tsx` (`mode="settings"`) |
 | `/broadcast-analytics` | 라이브 방송 > 방송 분석 | `DashboardPage` → `src/BroadcastAnalyticsPage.tsx` |
 | `/chat-widget.html`, `/chat-widget` | 위젯 관리 > 채팅 위젯 | `DashboardPage` → iframe으로 `public/chat-widget-app.html` |
-| `/broadcast-manage/chat` | 방송 관리 채팅 팝업 | `src/ChatPopupPage.tsx` |
+| `/broadcast-manage/chat` (옛 경로 `/broadcast-settings/chat`) | 방송 관리 채팅 팝업 | `src/ChatPopupPage.tsx` |
 | `/admin` | 방송 관리자 페이지 (새 탭) | `src/AdminPage.tsx`, `src/admin/*` |
 | `/creator` | 크리에이터 페이지 | `src/CreatorPage.tsx` |
 | `/live`, `/live/:channelId` | 시청 · 채널 화면 | `src/LivePage.tsx`, `src/ChannelPage.tsx`, `src/ViewerShell.tsx`, `src/liveData.ts` |
@@ -57,6 +59,10 @@ npx vite preview  # 빌드 결과 미리보기 (포트 4173)
 
 - 채팅 관련 모듈: `src/creatorchat/`(크리에이터 채팅 패널), `src/viewerchat/`(시청자 채팅 패널)
 - 로고: `src/Logo.tsx`
+- **목업 데이터와 서버 연결 지점**: 목업 데이터는 `src/mock/<영역>.ts`, 화면은 그것을 직접 import하지 않고 `src/api/<영역>.ts`의 `<영역>Api` 함수로 가져온다 (목록: `src/api/index.ts`).
+  쓰기·실시간 흉내 자리는 `// [서버 연결] 실서버: … — 지금은 …` 주석으로 표시한다 (`grep -rn "\[서버 연결\]" src public`). 새 목업 데이터도 같은 방식으로 추가한다.
+- 문서: `docs/개발자-안내.md`(구조·실서버 전환·테스트), `docs/기능-목록.md`(화면별 기능·사라진 기능), `docs/실기-점검표.md`(실제 기기 확인)
+- 회귀 테스트: `tests/e2e/<영역>.spec.ts` (Playwright, `@playwright/test` 1.63.0 고정 — 작업 환경 브라우저 버전과 맞춤)
 
 ### 대시보드 셸 (`src/DashboardPage.tsx`)
 
@@ -73,7 +79,7 @@ npx vite preview  # 빌드 결과 미리보기 (포트 4173)
 
 ### 채팅 위젯 (`public/chat-widget-app.html`)
 
-- React가 아닌 **단일 정적 HTML 파일**(CSS·JS 인라인, 약 1,500줄)이다. 사용자가 직접 만들어 올린 파일이므로 구조를 유지하면서 수정한다.
+- React가 아닌 **단일 정적 HTML 파일**(CSS·JS 인라인, 약 2,100줄)이다. 사용자가 직접 만들어 올린 파일이므로 구조를 유지하면서 수정한다.
 - 대시보드 안에서는 iframe(`?embed=1`)으로 열린다. embed 모드에서는 자체 상단바를 숨기고 라이트 테마로 고정한다 (`<head>`의 embed 스크립트, `.embed` CSS).
   자체 상단바의 '설정 초기화' 버튼과 연결 상태 표시는 단독으로 열었을 때(`/chat-widget-app.html`)만 보인다.
 - 설정 값은 `localStorage`에 저장된다. 화면 확인 시 이전 설정이 남아 있을 수 있다.

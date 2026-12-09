@@ -1,20 +1,41 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
-</div>
+# 투네이션 크리에이터 스튜디오 목업
 
-# Run and deploy your AI Studio app
+투네이션 크리에이터 스튜디오 · 위젯 · 라이브 방송 · 관리자 · 시청 화면을 **기획 검증용으로 만든 목업(프로토타입)** 이다.
+실제 서버 없이 목업 데이터로 화면과 동작을 보여준다.
 
-This contains everything you need to run your app locally.
+- production: https://total-mu.vercel.app (main 병합 시 Vercel 자동 배포)
+- 기술: React 19 · TypeScript · Vite 6 · Tailwind CSS v4 · react-router-dom · lucide-react
 
-View your app in AI Studio: https://ai.studio/apps/ff0c647c-6e9d-474f-9ed9-0aef22300087
+## 실행
 
-## Run Locally
+```bash
+npm install
+npm run dev        # http://localhost:3000
+npm run lint       # 타입 검사
+npm run build      # dist/ 로 빌드
+npx vite preview   # 빌드 결과 미리보기 (http://localhost:4173)
+npm run test:e2e   # Playwright 회귀 테스트
+```
 
-**Prerequisites:**  Node.js
+환경 변수나 API 키는 필요 없다.
 
+## 화면
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+| 경로 | 화면 |
+|---|---|
+| `/` | 전체 화면 위젯 (스튜디오) |
+| `/dashboard` | 위젯 관리 > 통합 알림창 |
+| `/chat-widget.html` | 위젯 관리 > 채팅 위젯 (단독: `/chat-widget-app.html`) |
+| `/broadcast-manage` · `/broadcast-settings` · `/broadcast-analytics` | 라이브 방송 > 방송 관리 · 방송 설정 · 방송 분석 |
+| `/broadcast-manage/chat` | 방송 관리 채팅 팝업 |
+| `/admin` | 방송 관리자 페이지 |
+| `/creator` | 크리에이터 후원 페이지 |
+| `/live`, `/live/:channelId` | 시청 홈 · 채널 시청 |
+| `/desktop/broadcast`, `/desktop/watch` | 데스크톱 방송 · 시청 프로그램 목업 |
+
+## 문서
+
+- [개발자 안내](docs/개발자-안내.md) — 구조, 목업을 실서버로 바꾸는 법, 화면 추가, 테스트, 배포, 주의할 점
+- [기능 목록](docs/기능-목록.md) — 화면별 기능 948개와 사라진 기능 기록
+- [실기 점검표](docs/실기-점검표.md) — 실제 브라우저·휴대폰·OBS에서 확인할 것
+- [CLAUDE.md](CLAUDE.md) — 작업 규칙(브랜치·배포·채팅 위젯 수정사항 전달서 처리)
